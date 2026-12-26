@@ -83,14 +83,26 @@ it('keeps waves separate and allows earlier withdrawals during a collection paus
   expect(store.entries(today)).toHaveLength(1)
 })
 
-it('keeps only a tombstone after withdrawal, including after restoring a backup', async () => {
+it('distinguishes a stale backup from one containing the withdrawal tombstone', async () => {
   store.write(submit, true)
-  store.write(withdraw, true)
-  expect(db.prepare('SELECT payload FROM submissions').get()?.payload).toBeNull()
   const dir = mkdtempSync('tests/i19-backup-')
   try {
-    await backup(db, dir + '/copy.sqlite')
-    const copy = new DatabaseSync(dir + '/copy.sqlite')
+    await backup(db, dir + '/before.sqlite')
+    store.write(withdraw, true)
+    expect(db.prepare('SELECT payload FROM submissions').get()?.payload).toBeNull()
+    await backup(db, dir + '/after.sqlite')
+
+    // An old backup alone cannot know about the withdrawal. Replay it offline.
+    const stale = new DatabaseSync(dir + '/before.sqlite')
+    try {
+      const restored = submissions(stale, key)
+      expect(restored.entries(period)).toMatchObject([{ revision: 1, answers: submit.answers }])
+      expect(restored.write(withdraw, false)).toEqual({ ok: true, revision: 2 })
+      expect(restored.entries(period)).toEqual([])
+      expect(restored.get(period, receipt)).toBe('withdrawn')
+    } finally { stale.close() }
+
+    const copy = new DatabaseSync(dir + '/after.sqlite')
     try {
       const restored = submissions(copy, key)
       expect(restored.get(period, receipt)).toBe('withdrawn')

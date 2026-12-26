@@ -44,6 +44,23 @@ it('略過不明日期、超時、重複、非公開網址與無效事件，保�
   expect(feed.events[0].hours).toEqual([])
 })
 
+it('同網址改稿只列一次，另址更新、聯播和同標題的不同事件各保留原文',()=>{
+  const rewrite = {...article,id:2,title:'報導甲（更新）'}
+  const followup = {...article,id:3,url:'https://news.example.org/article/3'}
+  const syndicated = {...article,id:4,media:'second',mediaTitle:'乙報',url:'https://second.example.org/item'}
+  const unrelated = {...article,id:5,url:'https://news.example.org/article/5'}
+  const articles = [rewrite,article,followup,syndicated]
+  const feed = newsFeed({...board,articles:[...articles,unrelated]},{...scenes,events:[
+    {...event,counts:{day:17,hours},articles},
+    {...event,href:'/eve/13/',major:['另一事件'],articles:[unrelated]},
+  ]},now)
+  expect(feed.articles.map(a=>a.url)).toEqual([article.url,followup.url,syndicated.url,unrelated.url])
+  expect(feed.events).toMatchObject([
+    {url:'https://tag.observe.tw/eve/12/',count:17,articles:[rewrite,followup,syndicated]},
+    {url:'https://tag.observe.tw/eve/13/',articles:[unrelated]},
+  ])
+})
+
 it('單一來源過期時保留其他區塊，兩者皆失效就拒絕回傳',()=>{
   const stale = '2026-01-01T11:55:00.000Z'
   expect(newsFeed({...board,generatedAt:stale},scenes,now)).toMatchObject({

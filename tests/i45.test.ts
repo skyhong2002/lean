@@ -55,3 +55,17 @@ it('only pairs a compatible, releasable brand report with the article', () => {
   const other = { ...group, question: 'leaning-v2' }
   expect(articleDistribution(other, rows.map(row => ({ ...row, ...other })), brand)?.brand).toBeNull()
 })
+
+it('keeps brand-only choices out of the article denominator without losing them from the brand', () => {
+  const brandOnly = ['varies', 'unfamiliar'] as const
+  const extra = brandOnly.flatMap(choice => rows.slice(0, 5).map((row, i): ArticleResponse => ({
+    ...row, receipt: choice + i, choices: [choice],
+  })))
+  const paired = { ...brand, total: 30, counts: { ...brand.counts, varies: 5, unfamiliar: 5 } }
+  const result = articleDistribution(group, [...rows, ...extra], paired)
+  expect(result).toMatchObject({ total: 25, answered: 20, counts: { skip: 5 }, brand: paired })
+  for (const choice of brandOnly) expect(result?.counts).not.toHaveProperty(choice)
+  // Neither those ten rows nor the paired brand can replace a withdrawn answer.
+  const withdrawal = { ...rows[0], revision: 2, choices: null }
+  expect(articleDistribution(group, [...rows, ...extra, withdrawal], paired)).toBeNull()
+})

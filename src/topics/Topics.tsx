@@ -26,12 +26,25 @@ function ReadingSteps({blind=false}:{blind?:boolean}) {
   </ol>
 }
 
+function unexpired(feed: Content): Content {
+  const at = Date.now()
+  return {
+    materials:feed.materials.filter(item=>item.license.expiresAt>at),
+    topics:feed.topics.filter(t=>t.poll.closesAt>at),
+  }
+}
+
 export function Topics({onMedia}:{onMedia:(id:string)=>void}) {
   const [feed,setFeed] = useState<Content|null>()
   const [selection,select] = useState('')
   useEffect(()=>{
     let active = true
     let busy = false
+    function resume() {
+      if (document.hidden) return
+      setFeed(current => current && unexpired(current))
+      void load()
+    }
     async function load() {
       if (busy || document.hidden) return
       busy = true
@@ -39,15 +52,15 @@ export function Topics({onMedia}:{onMedia:(id:string)=>void}) {
         const response = await fetch('/api/content',{credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})
         if (!response.ok) throw Error()
         const value:Content = await response.json()
-        if (active) setFeed(value)
+        if (active) setFeed(unexpired(value))
       } catch {
         if (active) setFeed(null)
       } finally { busy = false }
     }
     void load()
     const timer = setInterval(load,30000)
-    document.addEventListener('visibilitychange',load)
-    return () => { active=false; clearInterval(timer); document.removeEventListener('visibilitychange',load) }
+    document.addEventListener('visibilitychange',resume)
+    return () => { active=false; clearInterval(timer); document.removeEventListener('visibilitychange',resume) }
   },[])
   useEffect(()=>{
     if (!feed) return
@@ -55,8 +68,7 @@ export function Topics({onMedia}:{onMedia:(id:string)=>void}) {
     const deadline = Math.min(...feed.materials.map(i=>i.license.expiresAt),...feed.topics.map(t=>t.poll.closesAt))
     if (!Number.isFinite(deadline)) return
     const timer = setTimeout(()=>{
-      const at = Date.now()
-      setFeed({materials:feed.materials.filter(item=>item.license.expiresAt>at),topics:feed.topics.filter(t=>t.poll.closesAt>at)})
+      setFeed(current => current && unexpired(current))
     },Math.min(deadline-now,2_147_483_647))
     return ()=>clearTimeout(timer)
   },[feed])
