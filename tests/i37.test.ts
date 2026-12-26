@@ -44,3 +44,21 @@ it('omits unapproved, undated or ambiguous records and rejects unsafe URLs', () 
   expect(index).toMatchObject({ groups: [], omitted: 3 })
   expect(JSON.stringify(index)).not.toContain('private')
 })
+
+it('checks calendar dates before converting the source timezone to UTC', () => {
+  const stamps = [
+    '2026-02-29T00:00:00+08:00', '2026-02-30T00:00:00Z', '2026-04-31T09:40:00-05:00',
+    '2024-02-29T00:01:00+08:00', '2026-12-31T23:59:59.000-02:00',
+  ]
+  const result = indexLinks(stamps.map(observedAt => ({ ...article, observedAt })))
+  expect(result.omitted).toBe(3)
+  expect(result.groups[0].observations.map(row => row.observedAt)).toEqual([
+    '2024-02-28T16:01:00.000Z', '2027-01-01T01:59:59.000Z',
+  ])
+})
+
+it.each(['t', ' '])('keeps previously accepted timestamps with separator %s', separator => {
+  const observedAt = '2026-12-01' + separator + '08:00:00+08:00'
+  expect(indexLinks([{ ...article, observedAt }]).omitted).toBe(0)
+  expect(indexLinks([{ ...article, observedAt: observedAt.replace('12-01', '11-31') }]).omitted).toBe(1)
+})

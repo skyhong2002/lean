@@ -26,6 +26,14 @@ export function normalizeLink(input: string): string | null {
   return url.origin + url.pathname
 }
 
+// Check the source calendar day before applying its offset. Date.parse
+// alone normalizes impossible dates, e.g. 2026-02-29 to 2026-03-01.
+function validObservationTime(value: string) {
+  if (!/(Z|[+-]\d\d:\d\d)$/.test(value) || !Number.isFinite(Date.parse(value))) return false
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0]
+  return !day || (Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day)
+}
+
 // 僅收錄已核准的公開觀測。短網址、轉址和更新稿逐筆核對，不沿用其他觀測的判定。
 export function indexLinks(records: readonly LinkObservation[]) {
   const groups = new Map<string, IndexedLink[]>()
@@ -33,7 +41,7 @@ export function indexLinks(records: readonly LinkObservation[]) {
   for (const { url: raw, source, observedAt, approved, match } of records) {
     const url = normalizeLink(raw)
     if (approved !== true || !url || !['article', 'official-post'].includes(source)
-      || !/(Z|[+-]\d\d:\d\d)$/.test(observedAt) || !Number.isFinite(Date.parse(observedAt))) {
+      || !validObservationTime(observedAt)) {
       omitted++
       continue
     }
