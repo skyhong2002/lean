@@ -15,6 +15,7 @@ import { Results } from './Results'
 import { Share } from './Share'
 import { Study } from './Study'
 import { Home } from './Home'
+import { Contribute } from './Contribute'
 import { Account } from './Account'
 import { Save } from './Save'
 import { api, bindAccount, type Session, type Saved, type User } from './api'
@@ -24,15 +25,18 @@ import { useGuide, MethodPage, type Page } from './Method'
 import { SiteFooter } from './SiteFooter'
 
 // Only public destinations can be linked. A URL never contains answers or a selected outlet.
-const destinations = ['home','public','insights','topics','studio'] as const
+const destinations = ['home','contribute','public','insights','topics','studio'] as const
+function publicHash(page: Page) {
+  return destinations.some(id => id === page) && page !== 'home' ? '#/' + page : ''
+}
 function route(): Page {
   return destinations.find(id=>location.hash === '#/' + id) ?? 'home'
 }
 
 function App() {
-  const guide = useGuide()
   const [period,setPeriod] = useState(() => observationPeriod())
   const [page, setPage] = useState<Page>(route)
+  const guide = useGuide(publicHash(page))
   const [mode, setMode] = useState<string>()
   const [outlet, setOutlet] = useState<string>()
   const [session,setSession] = useState<Session | null>(null)
@@ -48,6 +52,7 @@ function App() {
   // Only a random entry key goes into browser history. The selected brand
   // lives with this draft and cannot be recovered after reload or sign-out.
   const ballotVisits = useRef(new Map<string,string>())
+  const publicVisits = useRef(new Map<string,string>())
   const [metrics, setMetrics] = useState(newMetrics)
   const directory = useDirectory(session?.media === true)
   const {media: MEDIA} = directory
@@ -60,12 +65,18 @@ function App() {
     if (page==='ballot' && current && !activeId) setActiveId(current.id)
     if (page==='ballot' && activeId && history.state?.visit) ballotVisits.current.set(history.state.visit,activeId)
   },[current,activeId,page])
+  useEffect(()=>{
+    if (page!=='public' || guide.visible || location.protocol==='file:') return
+    const visit = history.state?.visit ?? crypto.randomUUID()
+    if (!history.state?.visit) history.replaceState({page,visit},'')
+    publicVisits.current.set(visit,outlet ?? '')
+  },[page,outlet,guide.visible])
 
   useEffect(() => {
     function openRoute(event: PopStateEvent) {
-      if (guide.visible || location.pathname.endsWith('/method/') || /^#(method|guide|login-error)/.test(location.hash)) return
+      if ((guide.visible && !location.hash.startsWith('#/')) || location.pathname.endsWith('/method/') || /^#(method|guide|login-error)/.test(location.hash)) return
       setMode(undefined)
-      setOutlet(undefined)
+      setOutlet(route()==='public' ? publicVisits.current.get(event.state?.visit) : undefined)
       const target = event.state?.page
       if (!location.hash && target==='ballot') {
         const id = ballotVisits.current.get(event.state.visit)
@@ -105,6 +116,11 @@ function App() {
     setMetrics(newMetrics())
   }
 
+  function returnHome() {
+    if (location.hash.startsWith('#/') || history.state?.page) history.replaceState(null,'',location.pathname)
+    setPage('home')
+  }
+
   function setUser(next: User | null, notify = true) {
     if (notify && sessionRef.current?.user?.id !== next?.id) channel.current?.postMessage('changed')
     generation.current++
@@ -114,9 +130,9 @@ function App() {
     setSession(updated)
     setLocked(false)
     if (!next) {
-      if (location.hash.startsWith('#/') || history.state?.page) history.replaceState(null,'',location.pathname)
+      publicVisits.current.clear()
       resetDraft()
-      setPage('home')
+      returnHome()
     }
     setNotice('')
     setOauthError(false)
@@ -137,7 +153,7 @@ function App() {
         if (sessionRef.current?.user && sessionRef.current.user.id !== value.user?.id) expire()
         else if (sessionRef.current && !sessionRef.current.user && value.user) {
           setNotice('這個瀏覽器已在另一頁登入，儲存前請確認帳號。')
-          setPage('home')
+          returnHome()
         }
         setLocked(false)
         bindAccount(value.user)
@@ -191,10 +207,10 @@ function App() {
     }
     if (import.meta.env.MODE === 'research' && page === 'study' && !window.confirm('離開後會清除研究練習和觀察筆記。你的媒體作答會保留。確定離開？')) return
     if (guide.visible) guide.close()
-    const hash = destinations.some(id => id === to) && to !== 'home' ? '#/' + to : ''
+    const hash = publicHash(to)
     if (location.protocol !== 'file:' && to !== 'study') {
-      const state = to==='ballot' ? {page:to,visit:crypto.randomUUID()} : {page:to}
-      history.pushState(state,'',location.pathname + location.search + hash)
+      const visit = to==='ballot' ? crypto.randomUUID() : undefined
+      history.pushState({page:to,visit},'',location.pathname + location.search + hash)
     }
     if (page === 'share') track('exitPreview')
     if (to === 'results' && report.answered.length) {
@@ -210,7 +226,7 @@ function App() {
 
   function explore(to: Page, detail?:string) {
     setMode(to==='studio' ? detail : undefined)
-    setOutlet(to==='public' ? detail : undefined)
+    if (to!=='public' || page!=='public' || detail) setOutlet(to==='public' ? detail : undefined)
     navigate(to)
   }
 
@@ -249,10 +265,10 @@ function App() {
     <Directory.Provider value={directory}>
       <Header page={page} guide={guide} user={user} online={!!session}
         onExplore={explore} onAccount={navigate} onSignOut={() => setUser(null)} onHome={() => navigate('home')} answered={Object.keys(answers).length} total={MEDIA.length}
-        onBallot={() => navigate('ballot')} onResults={results} onStudy={() => navigate('study')} />
+        onResults={results} onStudy={() => navigate('study')} />
       <div hidden={guide.visible} ref={focusTarget} tabIndex={-1} className="page-content">
         {notice && <p className="local-notice" role="alert">{notice}</p>}
-        {!!missing.length && !!MEDIA.length && <div className="local-notice">
+        {page !== 'home' && !!missing.length && !!MEDIA.length && <div className="local-notice">
           <p role="status">有 {missing.length} 家已標註媒體暫時未出現在最新名單。可以等名單恢復，或在總覽移除暫缺回答，再儲存或提交。</p>
           {page === 'results' && missing.map(id=>{
             const name = ALL_MEDIA.find(m=>m.id===id)?.name ?? id
@@ -262,11 +278,12 @@ function App() {
             </div>
           })}
         </div>}
-        {page === 'public' && <PublicBoard initialId={outlet} onMedia={edit} onStart={()=>edit(report.pending[0]?.id ?? MEDIA[0]?.id)}/>}
+        {page === 'public' && <PublicBoard first={outlet} setFirst={setOutlet} onMedia={edit} onStart={()=>navigate('contribute')}/>}
         {page === 'studio' && <Studio onMedia={edit} initial={mode}/>}
         {page === 'insights' && <Insights onMedia={edit} onPublic={id=>explore('public',id)}/>}
         {page === 'topics' && <Topics onMedia={edit}/>}
-        {page === 'home' && <Home onExplore={explore} onChange={change} period={period} answers={answers} signedIn={!!user} online={!!session}
+        {page === 'home' && <Home onExplore={explore}/>}
+        {page === 'contribute' && <Contribute onExplore={explore} onChange={change} period={period} answers={answers} signedIn={!!user} online={!!session}
           onStart={() => edit(report.pending[0]?.id ?? MEDIA[0].id)}
           onMedia={edit} onResults={results} onAccount={() => navigate('login')}
           onHistory={() => navigate('history')} />}
@@ -279,7 +296,7 @@ function App() {
         </main>}
         {!!MEDIA.length && page === 'ballot' && !current && <main className="flow">
           <h1>目前這家媒體暫時無法載入</h1><p>先前的選擇仍留在本頁，請稍後再試或改選另一家。</p>
-          <button className="btn" onClick={()=>navigate('home')}>選擇其他媒體</button>
+          <button className="btn" onClick={()=>navigate('contribute')}>選擇其他媒體</button>
         </main>}
         {current && page === 'ballot' && <Ballot onPublic={()=>explore('public',current.id)} media={MEDIA} period={period} index={index}
           answers={answers} onIndex={setIndex} onToggle={choice=>change(current.id,choice)} onReset={() => clearOne(current.id)}

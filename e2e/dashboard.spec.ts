@@ -28,11 +28,43 @@ async function directory(page:Page) {
   }
 }
 
-test('dashboard answers span pages, require consent, and stay retractable',async({page})=>{
+async function contribute(page:Page) {
+  await page.getByRole('button',{name:'貢獻觀察',exact:true}).click()
+  await expect(page).toHaveURL(/#\/contribute$/)
+}
+
+test('public results stay separate from a draft across routes and reloads',async({page})=>{
+  const writes:string[]=[]
+  page.on('request',req=>{if(req.method()==='POST') writes.push(req.url())})
+  await directory(page)
+  const results=page.locator('.home-results')
+  await expect(results).toContainText('尚無公開結果')
+  await expect(results).not.toContainText('0.0%')
+  await expect(page.locator('main input, main select, main textarea, .dash-picks, .dash-mine')).toHaveCount(0)
+  await expect(page.getByRole('button',{name:/標註媒體觀點/})).toHaveCount(0)
+  await page.getByRole('button',{name:'下一頁結果'}).click()
+  await expect(results).toContainText('9–16')
+  await page.getByRole('button',{name:'上一頁結果'}).click()
+  await contribute(page)
+  await page.getByLabel('沃草 偏綠').check()
+  await page.goBack()
+  await expect(page.locator('.home-result-row').first()).toContainText('沃草')
+  await expect(page.locator('.home-result-row [data-choice=green]').first()).toContainText('—')
+  await expect(page.locator('main input,main select,.dash-mine')).toHaveCount(0)
+  await page.goForward()
+  await expect(page.getByLabel('沃草 偏綠')).toBeChecked()
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('貢獻媒體觀察')
+  await expect(page.getByLabel('沃草 偏綠')).not.toBeChecked()
+  expect(writes).toEqual([])
+})
+
+test('contribution answers span pages, require consent, and stay retractable',async({page})=>{
   const writes:string[]=[]
   page.on('request',req=>{if(req.method()==='POST') writes.push(new URL(req.url()).pathname)})
   await page.setViewportSize({width:390,height:844})
   await directory(page)
+  await contribute(page)
   const first=page.getByRole('checkbox',{name:'沃草 偏綠'})
   await first.check()
   await page.getByRole('checkbox',{name:'沃草 偏藍'}).check()
@@ -60,6 +92,7 @@ test('dashboard answers span pages, require consent, and stay retractable',async
 
 test('header destinations, media selection and draft survive navigation and feed changes',async({page})=>{
   const update=await directory(page)
+  await page.getByRole('button',{name:'更多新聞'}).click()
   await page.getByRole('button',{name:'標註媒體觀點，民視新聞網'}).click()
   await page.getByRole('button',{name:/^偏紅/}).click()
   await update('cna')
@@ -80,6 +113,7 @@ test('header destinations, media selection and draft survive navigation and feed
   await page.goBack()
   await expect(page.locator('main:visible h1')).toHaveText('媒體規模與認知')
   await nav.getByRole('button',{name:'即時看板'}).click()
+  await contribute(page)
   await page.getByLabel('搜尋媒體或簡稱').fill('ftv')
   await expect(page.getByRole('checkbox',{name:'民視新聞網 偏紅'})).toBeChecked()
   for (const width of [320,768,1024,1440]) {
@@ -106,7 +140,9 @@ test('browser history restores annotation without putting private state in URLs'
 
 test('readers can review and remove just the missing response before consent',async({page})=>{
   const update=await directory(page)
+  await contribute(page)
   await page.getByLabel('沃草 偏綠').check()
+  await page.getByRole('button',{name:'新聞與議題'}).click()
   await page.getByRole('button',{name:'標註媒體觀點，民視新聞網'}).click()
   await page.getByRole('button',{name:/^偏紅/}).click()
   await update('ftv')
@@ -129,9 +165,20 @@ test('approved charts survive a missing directory row without allowing new annot
   const update=await directory(page)
   await update('cna')
   await expect(page.locator('.dash-stats')).toContainText((ALL_MEDIA.length-1)+'家')
-  await expect(page.getByLabel('讀者觀察的媒體')).toHaveValue('cna')
-  await page.getByRole('button',{name:'完整分布'}).click()
+  const row=page.locator('.home-result-row').first()
+  await expect(row).toContainText('中央社')
+  await expect(row).toContainText('20 份')
+  await expect(row.locator('[data-choice=blue]')).toContainText('50.0%')
+  await expect(row.locator('[data-choice=red]')).toContainText('0.0%')
+  let release!:()=>void
+  const gate=new Promise<void>(resolve=>{release=resolve})
+  await page.route('**/api/community?*',async route=>{await gate; await route.fallback()})
+  await page.getByRole('button',{name:'查看中央社的分布'}).click()
   const chart=page.getByRole('region',{name:'第一家分布'})
+  try {
+    await expect(chart).toContainText('中央社')
+    await expect(chart.getByRole('button',{name:/標註/})).toHaveCount(0)
+  } finally { release() }
   await expect(chart).toContainText('回覆 20 份')
   await expect(chart).toContainText('暫停標註')
   await update('')
@@ -140,6 +187,7 @@ test('approved charts survive a missing directory row without allowing new annot
 
 test('sharing more than eight answers keeps opt-in select all and paginates cards',async({page})=>{
   await directory(page)
+  await contribute(page)
   const checks=page.locator('.home-stations').getByRole('checkbox',{name:/偏綠$/})
   await expect(checks).toHaveCount(8)
   for (const check of await checks.all()) await check.check()
@@ -157,6 +205,7 @@ test('sharing more than eight answers keeps opt-in select all and paginates card
 
 test('quick annotations show editorial scope in place',async({page})=>{
   await directory(page)
+  await contribute(page)
   await page.getByLabel('搜尋媒體或簡稱').fill('cna')
   const row=page.locator('.home-stations li').first()
   await row.getByText('收錄範圍').click()
@@ -166,16 +215,21 @@ test('quick annotations show editorial scope in place',async({page})=>{
 
 test('each history entry remembers its own outlet only in the current document',async({page})=>{
   await directory(page)
+  await page.getByRole('button',{name:'更多新聞'}).click()
   await page.getByRole('button',{name:'標註媒體觀點，民視新聞網'}).click()
   await expect(page.locator('main h1')).toHaveText('民視新聞網')
   expect(await page.evaluate(()=>JSON.stringify(history.state))).not.toContain('ftv')
   await page.getByRole('navigation',{name:'主選單'}).getByRole('button',{name:'即時看板'}).click()
+  await contribute(page)
   await page.getByLabel('搜尋媒體或簡稱').fill('cna')
   await page.locator('.home-stations .dash-name').first().click()
   await expect(page.locator('main h1')).toHaveText('中央社')
   await page.goBack()
+  await expect(page.locator('main h1')).toHaveText('貢獻媒體觀察')
+  await page.goBack()
   await page.goBack()
   await expect(page.locator('main h1')).toHaveText('民視新聞網')
+  await page.goForward()
   await page.goForward()
   await page.goForward()
   await expect(page.locator('main h1')).toHaveText('中央社')
@@ -220,4 +274,89 @@ test('server waiting time is not deducted twice from fresh headlines',async({pag
   await expect(page.locator('.news-story')).toContainText('剛取得的報導')
   await expect(page.locator('.news-story')).toHaveCount(0)
   await expect(page.locator('.news-strip')).toContainText('有效的同題報導')
+})
+
+test('public history restores the requested outlet and never substitutes another after removal',async({page})=>{
+  const update=await directory(page)
+  await page.getByRole('button',{name:'查看沃草的分布'}).click()
+  const first=page.getByLabel('第一家媒體')
+  const id=await first.inputValue()
+  await expect(first.locator('option:checked')).toContainText('沃草')
+  await page.goBack()
+  await page.goForward()
+  await expect(page).toHaveURL(/#\/public$/)
+  await expect(first).toHaveValue(id)
+  await update(id)
+  const chart=page.getByRole('region',{name:'第一家分布'})
+  await expect(chart).toContainText('沃草目前沒有可顯示的分布')
+  await expect(chart.getByRole('button',{name:/標註/})).toHaveCount(0)
+  await update('')
+  await expect(first).toHaveValue(id)
+  await first.selectOption('cna')
+  await page.goBack()
+  await page.goForward()
+  await expect(first).toHaveValue('cna')
+  expect(await page.evaluate(()=>JSON.stringify(history.state))).not.toContain('cna')
+})
+
+test('a missing historical outlet leaves the other published chart visible',async({page})=>{
+  const periods=[1,2].map(n=>observationPeriod(new Date(Date.now()-n*86400000)))
+  await page.route('**/api/community?*',route=>{
+    const older=new URL(route.request().url()).searchParams.get('view')===periods[1]
+    return route.fulfill({json:{
+      active:true,paused:false,windows:periods.map(period=>({period,version:'media-v1',updatedAt:new Date().toISOString()})),
+      reports:(older?['ftv']:['cna','ftv']).map(id=>({id,total:20,sample:null,counts:{blue:10,green:10,red:0,white:0,varies:0,unclear:0,unfamiliar:0,unsure:0,skip:0}})),
+    }})
+  })
+  const update=await directory(page)
+  await update('cna')
+  await expect(page.locator('.dash-stats')).toContainText((ALL_MEDIA.length-1)+'家')
+  await page.getByRole('button',{name:'查看中央社的分布'}).click()
+  await expect(page.getByLabel('第二家媒體')).toHaveValue('ftv')
+  await page.getByLabel('切換觀察期').selectOption(periods[1])
+  await expect(page.getByRole('region',{name:'第一家分布'})).toContainText('中央社目前沒有可顯示的分布')
+  await expect(page.getByRole('region',{name:'第二家分布'})).toContainText('回覆 20 份')
+  await expect(page.getByLabel('第二家媒體')).toHaveValue('ftv')
+})
+
+const signedIn={user:{name:'讀者',id:'test',provider:'google',theme:'system',username:null},google:true,media:true}
+
+test('closing the guide after cross-tab sign-in returns to the homepage URL',async({page})=>{
+  await directory(page)
+  await contribute(page)
+  await page.getByRole('link',{name:'隱私與資料刪除'}).click()
+  await expect(page).toHaveURL(/method\/#privacy$/)
+  await page.route('**/api/me',route=>route.fulfill({json:signedIn}))
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await page.getByRole('button',{name:'回首頁',exact:true}).click()
+  await expect(page.locator('main:visible h1')).toHaveText('媒體即時看板')
+  await expect(page).toHaveURL('/')
+})
+
+test('cross-tab sign-in resets the contribution route while preserving the draft',async({page})=>{
+  await directory(page)
+  await contribute(page)
+  await page.getByLabel('沃草 偏綠').check()
+  await page.route('**/api/me',route=>route.fulfill({json:signedIn}))
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('.local-notice')).toContainText('已在另一頁登入')
+  await expect(page).toHaveURL('/')
+  await contribute(page)
+  await expect(page.getByLabel('沃草 偏綠')).toBeChecked()
+})
+
+test('old saved drafts clearly show their submission period closed on the contribution page',async({page})=>{
+  const period=observationPeriod(new Date(Date.now()-86400000))
+  await page.route('**/api/me',route=>route.fulfill({json:{...signedIn,media:false}}))
+  await page.route('**/api/history',route=>route.fulfill({json:{
+    rows:[{id:'previous',createdAt:new Date().toISOString(),period,answers:{cna:['blue']}}],
+  }}))
+  await page.goto('/')
+  await page.getByRole('button',{name:'帳號，讀者'}).click()
+  await page.getByRole('button',{name:'作答紀錄'}).click()
+  await page.getByRole('button',{name:'載入作答'}).click()
+  await expect(page.locator('.opt-in')).toContainText('本期未開放')
+  await page.getByRole('button',{name:'貢獻',exact:true}).click()
+  await expect(page.locator('.contribute-note')).toContainText('這份草稿已過收件期')
+  await expect(page.getByLabel('中央社 偏藍')).toBeChecked()
 })
