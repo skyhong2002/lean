@@ -11,6 +11,7 @@ export type NewsArticle = {
 export type NewsEvent = { title: string; url: string; count: number | null; hours: number[]; articles: NewsArticle[] }
 export type NewsFeed = {
   generatedAt: string
+  waitMs?: number
   validFor: number
   articlesValidFor: number
   eventsValidFor: number
@@ -122,10 +123,14 @@ export function loadNews(origin: string): () => Promise<NewsFeed> {
     return parseSources(board,scenes,Date.now())
   }
   return async () => {
+    const started = performance.now()
     if (!pending || Date.now() >= expires) {
       expires = Date.now() + minute
       pending = load()
     }
-    return currentFeed(await pending,Date.now())
+    // Concurrent readers of one upstream request can have different waits.
+    const sources = await pending
+    const waitMs = Math.floor(performance.now() - started)
+    return {...currentFeed(sources,Date.now()),waitMs}
   }
 }

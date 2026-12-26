@@ -202,3 +202,22 @@ test('news arriving after event expiry retains fresh headlines and vice versa',a
   await expect(page.locator('.news-strip')).toContainText('仍然有效的事件')
   await expect(page.locator('.news-story')).toHaveCount(0)
 })
+
+test('server waiting time is not deducted twice from fresh headlines',async({page})=>{
+  await directory(page)
+  await page.route('**/api/news',async route=>{
+    await new Promise(resolve=>setTimeout(resolve,1300))
+    const now=new Date().toISOString()
+    await route.fulfill({json:{
+      generatedAt:now,waitMs:1300,validFor:950,articlesValidFor:950,eventsValidFor:200000,
+      articlesAvailable:true,articles:[{id:3,media:'ftv',mediaTitle:'民視新聞網',title:'剛取得的報導',url:'https://example.org/',publishedAt:now}],
+      eventHour:now,events:[{title:'有效的同題報導',url:'https://example.org/',count:1,hours:[],articles:[]}],
+    }})
+  })
+  const response=page.waitForResponse('**/api/news')
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  await response
+  await expect(page.locator('.news-story')).toContainText('剛取得的報導')
+  await expect(page.locator('.news-story')).toHaveCount(0)
+  await expect(page.locator('.news-strip')).toContainText('有效的同題報導')
+})

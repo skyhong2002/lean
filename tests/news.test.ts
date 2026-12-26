@@ -94,3 +94,20 @@ it('快取的一項過期時，只隱藏過期的來源',async()=>{
   expect(await load()).toMatchObject({articles:[article],events:[],validFor:294000})
   expect(request).toHaveBeenCalledTimes(2)
 })
+
+it('共享上游讀取時各請求只附上自身等待時間，快取命中不重算延遲',async()=>{
+  vi.useFakeTimers()
+  vi.setSystemTime(now)
+  vi.stubGlobal('fetch',vi.fn(async()=>{
+    await new Promise(resolve=>setTimeout(resolve,1300))
+    return Response.json({...board,generatedAt:new Date(now-297750).toISOString()})
+  }))
+  const load=loadNews('https://example.org/')
+  const first=load()
+  await vi.advanceTimersByTimeAsync(1000)
+  const second=load()
+  await vi.advanceTimersByTimeAsync(300)
+  expect(await first).toMatchObject({waitMs:1300,articlesValidFor:950})
+  expect(await second).toMatchObject({waitMs:300,articlesValidFor:950})
+  expect(await load()).toMatchObject({waitMs:0,articlesValidFor:950})
+})

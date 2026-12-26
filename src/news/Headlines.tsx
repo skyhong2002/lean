@@ -37,10 +37,12 @@ export function NewsProvider({children}:{children:ReactNode}) {
             !Array.isArray(value.articles) || !Array.isArray(value.events)) throw Error()
         if (controller.signal.aborted) return
         clearTimeout(expiry)
+        // The server already deducted its own upstream wait from both lifetimes.
+        const measuredAt = Math.min(performance.now(),start + Math.max(0,value.waitMs ?? 0))
         // A response can cross one deadline in transit. Keep the other
         // source visible until its own deadline, even during a slow refresh.
         function display() {
-          const elapsed = performance.now() - start
+          const elapsed = performance.now() - measuredAt
           const news = Math.min(value.articlesValidFor,300000) - elapsed
           const events = Math.min(value.eventsValidFor,300000) - elapsed
           if (!(news > 0 || events > 0)) return setFeed(null)
