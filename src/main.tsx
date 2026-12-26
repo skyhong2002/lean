@@ -26,14 +26,17 @@ import { SiteFooter } from './SiteFooter'
 
 // Only public destinations can be linked. A URL never contains answers or a selected outlet.
 const destinations = ['home','contribute','public','insights','topics','studio'] as const
+function publicHash(page: Page) {
+  return destinations.some(id => id === page) && page !== 'home' ? '#/' + page : ''
+}
 function route(): Page {
   return destinations.find(id=>location.hash === '#/' + id) ?? 'home'
 }
 
 function App() {
-  const guide = useGuide()
   const [period,setPeriod] = useState(() => observationPeriod())
   const [page, setPage] = useState<Page>(route)
+  const guide = useGuide(publicHash(page))
   const [mode, setMode] = useState<string>()
   const [outlet, setOutlet] = useState<string>()
   const [session,setSession] = useState<Session | null>(null)
@@ -62,10 +65,16 @@ function App() {
     if (page==='ballot' && current && !activeId) setActiveId(current.id)
     if (page==='ballot' && activeId && history.state?.visit) ballotVisits.current.set(history.state.visit,activeId)
   },[current,activeId,page])
+  useEffect(()=>{
+    if (page!=='public' || guide.visible || location.protocol==='file:') return
+    const visit = history.state?.visit ?? crypto.randomUUID()
+    if (!history.state?.visit) history.replaceState({page,visit},'')
+    publicVisits.current.set(visit,outlet ?? '')
+  },[page,outlet,guide.visible])
 
   useEffect(() => {
     function openRoute(event: PopStateEvent) {
-      if (guide.visible || location.pathname.endsWith('/method/') || /^#(method|guide|login-error)/.test(location.hash)) return
+      if ((guide.visible && !location.hash.startsWith('#/')) || location.pathname.endsWith('/method/') || /^#(method|guide|login-error)/.test(location.hash)) return
       setMode(undefined)
       setOutlet(route()==='public' ? publicVisits.current.get(event.state?.visit) : undefined)
       const target = event.state?.page
@@ -190,7 +199,7 @@ function App() {
     setMetrics(newMetrics())
   }
 
-  function navigate(to: Page, publicId?: string) {
+  function navigate(to: Page) {
     if (page === to) {
       if (guide.visible) guide.close()
       else window.scrollTo(0,0)
@@ -198,10 +207,9 @@ function App() {
     }
     if (import.meta.env.MODE === 'research' && page === 'study' && !window.confirm('離開後會清除研究練習和觀察筆記。你的媒體作答會保留。確定離開？')) return
     if (guide.visible) guide.close()
-    const hash = destinations.some(id => id === to) && to !== 'home' ? '#/' + to : ''
+    const hash = publicHash(to)
     if (location.protocol !== 'file:' && to !== 'study') {
-      const visit = to==='ballot' || (to==='public' && publicId) ? crypto.randomUUID() : undefined
-      if (to==='public' && publicId && visit) publicVisits.current.set(visit,publicId)
+      const visit = to==='ballot' ? crypto.randomUUID() : undefined
       history.pushState({page:to,visit},'',location.pathname + location.search + hash)
     }
     if (page === 'share') track('exitPreview')
@@ -218,8 +226,8 @@ function App() {
 
   function explore(to: Page, detail?:string) {
     setMode(to==='studio' ? detail : undefined)
-    setOutlet(to==='public' ? detail : undefined)
-    navigate(to,detail)
+    if (to!=='public' || page!=='public' || detail) setOutlet(to==='public' ? detail : undefined)
+    navigate(to)
   }
 
   function change(id:string, choice: Choice) {
@@ -270,7 +278,7 @@ function App() {
             </div>
           })}
         </div>}
-        {page === 'public' && <PublicBoard initialId={outlet} onMedia={edit} onStart={()=>navigate('contribute')}/>}
+        {page === 'public' && <PublicBoard first={outlet} setFirst={setOutlet} onMedia={edit} onStart={()=>navigate('contribute')}/>}
         {page === 'studio' && <Studio onMedia={edit} initial={mode}/>}
         {page === 'insights' && <Insights onMedia={edit} onPublic={id=>explore('public',id)}/>}
         {page === 'topics' && <Topics onMedia={edit}/>}

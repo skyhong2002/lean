@@ -81,15 +81,14 @@ export function Pulse({ onMedia, onMore }: { onMedia: PickMedia; onMore: PickMed
   </section>
 }
 
-export function PublicBoard({ onMedia, onStart, initialId = '' }: {
-  onMedia: PickMedia; onStart: () => void; initialId?: string
+export function PublicBoard({ onMedia, onStart, first = '', setFirst }: {
+  onMedia: PickMedia; onStart: () => void; first?: string; setFirst: PickMedia
 }) {
   const { media: live, error } = useMedia()
   const [period, setPeriod] = useState('')
   const publication = usePublic(period)
   const { data, reports, selected } = publication
   const media = reportMedia(live, reports)
-  const [first, setFirst] = useState(initialId)
   const [second, setSecond] = useState('')
   // A historical result may arrive later than today's directory. Never
   // substitute an unrelated outlet for an explicit selection.
@@ -129,15 +128,15 @@ export function PublicBoard({ onMedia, onStart, initialId = '' }: {
         </select>
       </label>}
     </div>
-    {!left && first ? <section className="pub-card" aria-label="第一家分布">
-      <p role="status">{loading ? '正在讀取'+requestedName+'的分布…' : requestedName+'目前沒有可顯示的分布。'}</p>
-      {!live.length && error && <DirectoryStatus/>}
-      {!loading && !!media.length && <button type="button" className="pub-link" onClick={()=>{setFirst('');setSecond('')}}>查看其他媒體</button>}
-    </section> : !left ? <DirectoryStatus /> : <div className="pub-columns">
+    {!left && !first ? <DirectoryStatus /> : <div className="pub-columns">
       <section className="pub-card" aria-label="第一家分布">
-        <Chart media={media} item={left} publication={publication} label="第一家媒體" onPick={id => { if (right?.id === id) setSecond(left.id); setFirst(id) }} onMedia={onMedia}/>
+        {left ? <Chart media={media} item={left} publication={publication} label="第一家媒體" onPick={id => { if (right?.id === id) setSecond(left.id); setFirst(id) }} onMedia={onMedia}/> : <>
+          <p role="status">{loading ? '正在讀取'+requestedName+'的分布…' : requestedName+'目前沒有可顯示的分布。'}</p>
+          {!live.length && error && <DirectoryStatus/>}
+          {!loading && !!media.length && <button type="button" className="pub-link" onClick={()=>{setFirst('');setSecond('')}}>查看其他媒體</button>}
+        </>}
       </section>
-      {right && <section className="pub-card" aria-label="第二家分布">
+      {right && (left || second || !loading) && <section className="pub-card" aria-label="第二家分布">
         <Chart media={others} item={right} publication={publication} label="第二家媒體" onPick={setSecond} onMedia={onMedia}/>
       </section>}
     </div>}

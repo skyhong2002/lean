@@ -292,9 +292,46 @@ test('public history restores the requested outlet and never substitutes another
   await expect(chart.getByRole('button',{name:/標註/})).toHaveCount(0)
   await update('')
   await expect(first).toHaveValue(id)
+  await first.selectOption('cna')
+  await page.goBack()
+  await page.goForward()
+  await expect(first).toHaveValue('cna')
+  expect(await page.evaluate(()=>JSON.stringify(history.state))).not.toContain('cna')
+})
+
+test('a missing historical outlet leaves the other published chart visible',async({page})=>{
+  const periods=[1,2].map(n=>observationPeriod(new Date(Date.now()-n*86400000)))
+  await page.route('**/api/community?*',route=>{
+    const older=new URL(route.request().url()).searchParams.get('view')===periods[1]
+    return route.fulfill({json:{
+      active:true,paused:false,windows:periods.map(period=>({period,version:'media-v1',updatedAt:new Date().toISOString()})),
+      reports:(older?['ftv']:['cna','ftv']).map(id=>({id,total:20,sample:null,counts:{blue:10,green:10,red:0,white:0,varies:0,unclear:0,unfamiliar:0,unsure:0,skip:0}})),
+    }})
+  })
+  const update=await directory(page)
+  await update('cna')
+  await expect(page.locator('.dash-stats')).toContainText((ALL_MEDIA.length-1)+'家')
+  await page.getByRole('button',{name:'查看中央社的分布'}).click()
+  await expect(page.getByLabel('第二家媒體')).toHaveValue('ftv')
+  await page.getByLabel('切換觀察期').selectOption(periods[1])
+  await expect(page.getByRole('region',{name:'第一家分布'})).toContainText('中央社目前沒有可顯示的分布')
+  await expect(page.getByRole('region',{name:'第二家分布'})).toContainText('回覆 20 份')
+  await expect(page.getByLabel('第二家媒體')).toHaveValue('ftv')
 })
 
 const signedIn={user:{name:'讀者',id:'test',provider:'google',theme:'system',username:null},google:true,media:true}
+
+test('closing the guide after cross-tab sign-in returns to the homepage URL',async({page})=>{
+  await directory(page)
+  await contribute(page)
+  await page.getByRole('link',{name:'隱私與資料刪除'}).click()
+  await expect(page).toHaveURL(/method\/#privacy$/)
+  await page.route('**/api/me',route=>route.fulfill({json:signedIn}))
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await page.getByRole('button',{name:'回首頁',exact:true}).click()
+  await expect(page.locator('main:visible h1')).toHaveText('媒體即時看板')
+  await expect(page).toHaveURL('/')
+})
 
 test('cross-tab sign-in resets the contribution route while preserving the draft',async({page})=>{
   await directory(page)

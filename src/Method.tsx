@@ -113,7 +113,7 @@ const readingGuide = () => offline ? /^#guide($|-)/.test(location.hash) : locati
 
 // The app stays mounted behind the guide. A trip to the explanation must not
 // reset a draft, the share selection or a research exercise.
-export function useGuide() {
+export function useGuide(returnHash: string) {
   const [visible,setVisible] = useState(readingGuide)
   useEffect(() => {
     const change = () => setVisible(readingGuide())
@@ -137,13 +137,12 @@ export function useGuide() {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     if (visible) return
     event.preventDefault()
-    history.pushState({returnHash:location.hash},'',event.currentTarget.href)
+    history.pushState(null,'',event.currentTarget.href)
     setVisible(true)
   }
   function close() {
     if (!visible) return
-    const back = history.state?.returnHash
-    history.replaceState(null,'',(offline ? location.href.split('#')[0] : root) + (/^#\/[a-z]+$/.test(back) ? back : ''))
+    history.replaceState(null,'',offline ? location.href.split('#')[0] : root + returnHash)
     setVisible(false)
     window.scrollTo(0,0)
     document.querySelector<HTMLElement>('.site-brand')?.focus({preventScroll:true})
