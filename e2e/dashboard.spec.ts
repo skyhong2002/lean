@@ -14,7 +14,7 @@ async function directory(page:Page) {
     media:rows.filter(row=>row.id!==missing),
   }}))
   await page.route('**/api/news',route=>route.fulfill({json:{
-    generatedAt:new Date().toISOString(),validFor:240000,articlesAvailable:true,events:[],eventHour:null,
+    generatedAt:new Date().toISOString(),validFor:240000,articlesValidFor:240000,eventsValidFor:0,articlesAvailable:true,events:[],eventHour:null,
     articles:[{id:1,media:'ftv',mediaTitle:'民視新聞網',title:'測試環境的來源標題',url:'https://example.org/',publishedAt:new Date().toISOString()}],
   }}))
   await page.goto('/')
@@ -162,4 +162,43 @@ test('quick annotations show editorial scope in place',async({page})=>{
   await row.getByText('收錄範圍').click()
   await expect(row.getByText(ALL_MEDIA[0].scope)).toBeVisible()
   await row.getByLabel('中央社 偏綠').check()
+})
+
+test('each history entry remembers its own outlet only in the current document',async({page})=>{
+  await directory(page)
+  await page.getByRole('button',{name:'標註媒體觀點，民視新聞網'}).click()
+  await expect(page.locator('main h1')).toHaveText('民視新聞網')
+  expect(await page.evaluate(()=>JSON.stringify(history.state))).not.toContain('ftv')
+  await page.getByRole('navigation',{name:'主選單'}).getByRole('button',{name:'即時看板'}).click()
+  await page.getByLabel('搜尋媒體或簡稱').fill('cna')
+  await page.locator('.home-stations .dash-name').first().click()
+  await expect(page.locator('main h1')).toHaveText('中央社')
+  await page.goBack()
+  await page.goBack()
+  await expect(page.locator('main h1')).toHaveText('民視新聞網')
+  await page.goForward()
+  await page.goForward()
+  await expect(page.locator('main h1')).toHaveText('中央社')
+})
+
+test('news arriving after event expiry retains fresh headlines and vice versa',async({page})=>{
+  await directory(page)
+  const now=new Date().toISOString()
+  let articleFirst=false
+  await page.route('**/api/news',async route=>{
+    await new Promise(resolve=>setTimeout(resolve,60))
+    await route.fulfill({json:{
+      generatedAt:now,validFor:5,articlesValidFor:articleFirst?5:200000,eventsValidFor:articleFirst?200000:5,
+      articlesAvailable:true,articles:[{id:2,media:'ftv',mediaTitle:'民視新聞網',title:'仍然有效的新聞',url:'https://example.org/',publishedAt:now}],
+      eventHour:now,events:[{title:'仍然有效的事件',url:'https://example.org/',count:1,hours:[],articles:[]}],
+    }})
+  })
+  const refresh=()=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  await refresh()
+  await expect(page.locator('.news-story')).toContainText('仍然有效的新聞')
+  await expect(page.locator('.news-strip')).toContainText('暫時無法取得同題報導')
+  articleFirst=true
+  await refresh()
+  await expect(page.locator('.news-strip')).toContainText('仍然有效的事件')
+  await expect(page.locator('.news-story')).toHaveCount(0)
 })

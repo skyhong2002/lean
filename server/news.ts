@@ -12,6 +12,8 @@ export type NewsEvent = { title: string; url: string; count: number | null; hour
 export type NewsFeed = {
   generatedAt: string
   validFor: number
+  articlesValidFor: number
+  eventsValidFor: number
   articlesAvailable: boolean
   articles: NewsArticle[]
   eventHour: string | null
@@ -89,10 +91,12 @@ function currentFeed({news,topics}:ReturnType<typeof parseSources>, now:number):
   if (news && now >= news.time + freshness) news = null
   if (topics && (now >= topics.time + freshness || now >= Date.parse(topics.hour) + 3*hour)) topics = null
   if (!news && !topics) throw Error('News source unavailable')
-  const time = Math.min(news?.time ?? Infinity,topics?.time ?? Infinity)
-  const expires = Math.min(time + freshness, topics ? Date.parse(topics.hour) + 3*hour : Infinity)
+  const articlesValidFor = news ? news.time + freshness - now : 0
+  const eventsValidFor = topics ? Math.min(topics.time + freshness,Date.parse(topics.hour) + 3*hour) - now : 0
   return {
-    generatedAt:new Date(time).toISOString(), validFor:expires-now,
+    generatedAt:new Date(news?.time ?? topics!.time).toISOString(),
+    validFor:Math.min(articlesValidFor || Infinity,eventsValidFor || Infinity),
+    articlesValidFor, eventsValidFor,
     articlesAvailable:!!news, articles:news?.rows ?? [],
     eventHour:topics?.hour ?? null, events:topics?.rows ?? [],
   }

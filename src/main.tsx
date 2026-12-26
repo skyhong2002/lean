@@ -45,6 +45,9 @@ function App() {
   const [notice,setNotice] = useState('')
   const [answers, setAnswers] = useState<Answers>({})
   const [activeId, setActiveId] = useState('')
+  // Only a random entry key goes into browser history. The selected brand
+  // lives with this draft and cannot be recovered after reload or sign-out.
+  const ballotVisits = useRef(new Map<string,string>())
   const [metrics, setMetrics] = useState(newMetrics)
   const directory = useDirectory(session?.media === true)
   const {media: MEDIA} = directory
@@ -55,6 +58,7 @@ function App() {
   function setIndex(position: number) { setActiveId(MEDIA[position]?.id ?? '') }
   useEffect(()=>{
     if (page==='ballot' && current && !activeId) setActiveId(current.id)
+    if (page==='ballot' && activeId && history.state?.visit) ballotVisits.current.set(history.state.visit,activeId)
   },[current,activeId,page])
 
   useEffect(() => {
@@ -63,7 +67,13 @@ function App() {
       setMode(undefined)
       setOutlet(undefined)
       const target = event.state?.page
-      setPage(!location.hash && ['ballot','results','share','login','settings','history'].includes(target) ? target : route())
+      if (!location.hash && target==='ballot') {
+        const id = ballotVisits.current.get(event.state.visit)
+        if (id) setActiveId(id)
+        setPage(id ? 'ballot' : 'home')
+        return
+      }
+      setPage(!location.hash && ['results','share','login','settings','history'].includes(target) ? target : route())
     }
     window.addEventListener('popstate',openRoute)
     return () => window.removeEventListener('popstate',openRoute)
@@ -88,6 +98,7 @@ function App() {
   }, [])
 
   function resetDraft() {
+    ballotVisits.current.clear()
     setAnswers({})
     setIndex(0)
     setPeriod(observationPeriod())
@@ -164,6 +175,7 @@ function App() {
   },[])
 
   function restore(row: Saved) {
+    ballotVisits.current.clear()
     setPeriod(row.period)
     setAnswers(row.answers)
     setIndex(Math.max(0,MEDIA.findIndex(item => !row.answers[item.id])))
@@ -181,7 +193,8 @@ function App() {
     if (guide.visible) guide.close()
     const hash = destinations.some(id => id === to) && to !== 'home' ? '#/' + to : ''
     if (location.protocol !== 'file:' && to !== 'study') {
-      history.pushState({page:to},'',location.pathname + location.search + hash)
+      const state = to==='ballot' ? {page:to,visit:crypto.randomUUID()} : {page:to}
+      history.pushState(state,'',location.pathname + location.search + hash)
     }
     if (page === 'share') track('exitPreview')
     if (to === 'results' && report.answered.length) {

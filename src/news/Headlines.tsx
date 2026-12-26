@@ -33,18 +33,29 @@ export function NewsProvider({children}:{children:ReactNode}) {
         })
         if (!response.ok) throw Error()
         const value:NewsFeed = await response.json()
-        const remaining = Math.min(value.validFor,300000) - (performance.now() - start)
-        if (!(remaining > 0) || !Number.isFinite(Date.parse(value.generatedAt)) ||
+        if (!Number.isFinite(Date.parse(value.generatedAt)) ||
             !Array.isArray(value.articles) || !Array.isArray(value.events)) throw Error()
         if (controller.signal.aborted) return
-        setFeed(value)
         clearTimeout(expiry)
-        expiry = window.setTimeout(()=>{
-          setFeed(null)
-          void refresh()
-        },remaining)
+        // A response can cross one deadline in transit. Keep the other
+        // source visible until its own deadline, even during a slow refresh.
+        function display() {
+          const elapsed = performance.now() - start
+          const news = Math.min(value.articlesValidFor,300000) - elapsed
+          const events = Math.min(value.eventsValidFor,300000) - elapsed
+          if (!(news > 0 || events > 0)) return setFeed(null)
+          setFeed({...value,
+            articlesAvailable:news > 0 && value.articlesAvailable, articles:news > 0 ? value.articles : [],
+            eventHour:events > 0 ? value.eventHour : null, events:events > 0 ? value.events : [],
+          })
+          expiry = window.setTimeout(display,Math.ceil(Math.min(news > 0 ? news : Infinity,events > 0 ? events : Infinity)))
+        }
+        display()
       } catch {
-        if (!controller.signal.aborted) setFeed(null)
+        if (!controller.signal.aborted) {
+          clearTimeout(expiry)
+          setFeed(null)
+        }
       } finally { busy = false }
     }
     void refresh()

@@ -22,7 +22,8 @@ afterEach(()=>{
 
 it('只轉送各家標題、來源、原文、時間與事件的近 24 小時發稿數',()=>{
   expect(newsFeed(board,scenes,now)).toStrictEqual({
-    generatedAt, validFor:300000, articlesAvailable:true, articles:[article], eventHour:scenes.eventHour,
+    generatedAt, validFor:300000, articlesValidFor:300000, eventsValidFor:300000,
+    articlesAvailable:true, articles:[article], eventHour:scenes.eventHour,
     events:[{title:'交通 · 列車',url:'https://tag.observe.tw/eve/12/',count:0,hours,articles:[article]}],
   })
 })
@@ -88,7 +89,7 @@ it('快取的一項過期時，只隱藏過期的來源',async()=>{
     ? {...scenes,generatedAt:new Date(now-295000).toISOString()} : board))
   vi.stubGlobal('fetch',request)
   const load=loadNews('https://example.org/')
-  expect((await load()).events).toHaveLength(1)
+  expect(await load()).toMatchObject({articlesValidFor:300000,eventsValidFor:5000,validFor:5000,generatedAt})
   vi.setSystemTime(now+6000)
   expect(await load()).toMatchObject({articles:[article],events:[],validFor:294000})
   expect(request).toHaveBeenCalledTimes(2)
