@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMedia } from '../live'
 import { observationPeriod } from '../model'
 import { channelWindow } from './channelMetrics'
 import { People } from './People'
@@ -11,15 +12,22 @@ const channels = [
 ]
 const source = 'https://youtube.observe.tw'
 
-export function Channels() {
+const brandIds = new Map([
+  ['1346','cna'], ['76','pts'], ['2921','udn'], ['1635','setn'], ['531','rti'],
+  ['187','ltn'], ['274','cts'], ['404','tvbs'], ['1140','tvbs'],
+])
+
+export function Channels({onMedia}: {onMedia?: (id:string)=>void}) {
+  const {media} = useMedia()
   const [start, today] = observationPeriod().replaceAll('/', '-').split(' – ')
   const [channelId, setChannelId] = useState(channels[0][0])
   const [from, setFrom] = useState(start)
   const [to, setTo] = useState(today)
+  const outlet = media.find(item => item.id === brandIds.get(channelId))
   const valid = channelWindow(from, to) && to <= today
   return <section>
     <h2>YouTube 頻道與影片</h2>
-    <p>Lean 尚未匯入觀看資料。選擇頻道和發布日期（台北時間），到有影儀表板查看收錄的影片與各片累計觀看次數。</p>
+    <p>選擇頻道和發布日期（台北時間），到有影儀表板查看收錄的影片與各片累計觀看次數。</p>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
       <label>頻道<br />
         <select value={channelId} onChange={e => setChannelId(e.target.value)}>
@@ -29,6 +37,15 @@ export function Channels() {
       <label>開始日期<br /><input type="date" value={from} max={today} onChange={e => setFrom(e.target.value)} /></label>
       <label>結束日期<br /><input type="date" value={to} max={today} onChange={e => setTo(e.target.value)} /></label>
     </div>
+    {valid && <dl className="insights-metrics">
+      <div><dt>期間發布影片</dt><dd>尚未匯入</dd></div>
+      <div><dt>影片累計觀看次數</dt><dd>尚未匯入</dd></div>
+      <div><dt>頻道觀看增量</dt><dd>尚未匯入</dd></div>
+    </dl>}
+    {outlet && onMedia && <p>
+      <button type="button" className="btn" onClick={()=>onMedia(outlet.id)}>標註{outlet.name}</button>
+      作答範圍為整個品牌。
+    </p>}
     {valid ? <p>
       <a className="btn" target="_blank" rel="noreferrer"
         href={source + '/videos?' + new URLSearchParams({ channelId, from, to })}>查看期間影片 ↗</a>

@@ -4,11 +4,12 @@ import { Timeline } from './Timeline'
 import { Compare } from './Compare'
 import { Distribution } from './Distribution'
 import { Parallel } from './Parallel'
+import { reportMedia } from './usePublic'
 import type { BallotProps, Snapshot } from './types'
 import './community.css'
 
 export function Community(props:BallotProps) {
-  const { period, media } = props
+  const { period } = props
   const [view,setView] = useState(period)
   const [snapshot,setSnapshot] = useState<Snapshot & {view:string}>()
   const [failed,setFailed] = useState(false)
@@ -45,6 +46,7 @@ export function Community(props:BallotProps) {
   if (failed) return <p className="community-note">群體統計暫時無法讀取。<button className="btn" onClick={refresh}>重試</button></p>
   if (!snapshot) return null
   const {paused,windows,reports} = snapshot
+  const media = reportMedia(props.media,reports)
   const selected = windows.find(w => w.period === view)
   return <div className="community">
     <Consent {...props} snapshot={snapshot} refresh={refresh}/>

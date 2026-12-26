@@ -236,3 +236,11 @@
   .ballot-swatch { forced-color-adjust: none; }
   .ballot-option[aria-pressed="true"], .ballot-station[aria-current] { outline: 3px solid Highlight; outline-offset: -3px; }
 }
+
+.ballot-search { width: 100%; margin-bottom: 8px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); font-size: 16px; }
+.ballot-public { display: inline-flex; align-items: center; gap: 5px; background: transparent; color: var(--accent); font-size: 13px; padding: 4px 10px; border: 0; text-decoration: underline; text-underline-offset: 3px; }
+.ballot-list[data-many] { max-height: max(200px,calc(100dvh - var(--header-height) - 200px)); overflow-y: auto; overscroll-behavior: contain; }
+@media(max-width:780px) {
+  .ballot-list[data-many] { grid-auto-columns: minmax(58px,1fr); overflow-x: auto; }
+  .ballot-list[data-many] .media-mark { font-size: 11px; }
+}

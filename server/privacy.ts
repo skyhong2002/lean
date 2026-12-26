@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scrypt } from 'node:crypto'
-import { MEDIA } from '../src/catalog.ts'
+import { ALL_MEDIA as MEDIA } from '../src/catalog.ts'
 import { OPTIONS, observationPeriod } from '../src/model.ts'
 
 export const random = () => randomBytes(32).toString('base64url')

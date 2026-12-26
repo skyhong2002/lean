@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, Check, CircleHelp, FlaskConical, History, Settings, LogOut, ExternalLink, LockKeyhole, Minus, Moon, RotateCcw, SkipForward, Sun } from 'lucide-react'
+import { ChartNoAxesColumn, LayoutDashboard, ListChecks, Newspaper, ChartBar, Users, ArrowRight, Check, CircleHelp, FlaskConical, History, Settings, LogOut, ExternalLink, LockKeyhole, Minus, Moon, RotateCcw, SkipForward, Sun } from 'lucide-react'
 import { OPTIONS, QUESTION, type Answers, type Choice, type Media } from './model'
 import { Radio, Wordmark } from './art/Art'
+import { filterMedia } from './expressions/useMediaList'
 import { MediaMark } from './art/MediaMark'
 import { api, type User } from './api'
 import { GuideLink, type Guide, type Page } from './Method'
@@ -41,6 +42,7 @@ type HeaderProps = {
   page: Page
   guide: Guide
   onHome: () => void
+  onExplore: (page:Page)=>void
   onAccount: (page: 'login' | 'history' | 'settings') => void
   onSignOut: () => void
   online: boolean
@@ -105,15 +107,22 @@ export function Header(props: HeaderProps) {
           <Wordmark />
         </button>
         <nav className="site-nav" aria-label="主選單">
-          <button type="button" onClick={onBallot} aria-current={page === 'ballot' ? 'page' : undefined}>
-            作答
+          <button type="button" onClick={onHome} aria-current={page==='home'?'page':undefined}>
+            <LayoutDashboard size={16}/>即時看板
           </button>
+          <button type="button" onClick={onBallot} aria-current={page === 'ballot' ? 'page' : undefined}>
+            <ListChecks size={16}/>逐家標註
+          </button>
+          {location.protocol!=='file:' && <button type="button" onClick={()=>props.onExplore('public')} aria-current={page==='public'?'page':undefined}><Users size={16}/>群體分布</button>}
+          {location.protocol!=='file:' && <button type="button" onClick={()=>props.onExplore('topics')} aria-current={page==='topics'?'page':undefined}><Newspaper size={16}/>新聞與議題</button>}
+          <button type="button" onClick={()=>props.onExplore('insights')} aria-current={page==='insights'?'page':undefined}><ChartBar size={16}/>媒體規模</button>
+          <button type="button" onClick={()=>props.onExplore('studio')} aria-current={page==='studio'?'page':undefined}><ChartNoAxesColumn size={16}/>偏好清單</button>
           <button
             type="button"
             onClick={onResults}
             aria-current={page === 'results' ? 'page' : page === 'share' ? 'true' : undefined}
           >
-            總覽
+            總覽與提交
             {total > 0 && <><span className="site-count" aria-hidden="true">{answered}/{total}</span>
             <span className="sr-only">，已處理 {answered} 家，共 {total} 家</span></>}
           </button>
@@ -132,6 +141,7 @@ export function Header(props: HeaderProps) {
 }
 
 type BallotProps = {
+  onPublic:()=>void
   media: readonly Media[]
   period: string
   index: number
@@ -143,8 +153,19 @@ type BallotProps = {
   onResults: () => void
 }
 
-export function Ballot({ media, period, index, answers, onIndex, onToggle, onReset, onNext, onResults }: BallotProps) {
+export function Ballot({ onPublic, media, period, index, answers, onIndex, onToggle, onReset, onNext, onResults }: BallotProps) {
   const [needsChoice, setNeedsChoice] = useState(false)
+  const [query,setQuery] = useState('')
+  const matches = new Set(filterMedia(media,query))
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(()=>{
+    const parent = list.current
+    const target = parent?.querySelector<HTMLElement>('[aria-current]')
+    if (!parent || !target || query || media.length<=8) return
+    const rect = target.getBoundingClientRect(), box = parent.getBoundingClientRect()
+    if(rect.left < box.left || rect.right > box.right) parent.scrollLeft += rect.left - box.left - 20
+    if(rect.top < box.top || rect.bottom > box.bottom) parent.scrollTop += rect.top - box.top - 20
+  },[index,query,media])
   const titleRef = useRef<HTMLHeadingElement>(null)
   const movedByNext = useRef(false)
 
@@ -174,6 +195,7 @@ export function Ballot({ media, period, index, answers, onIndex, onToggle, onRes
       setNeedsChoice(true)
       return
     }
+    setQuery('')
     movedByNext.current = !isLast
     onNext()
   }
@@ -183,8 +205,10 @@ export function Ballot({ media, period, index, answers, onIndex, onToggle, onRes
       <aside className="ballot-side">
         <nav aria-label="媒體清單">
           <p className="ballot-heading">這次的 {media.length} 家媒體</p>
-          <ol className="ballot-list">
+          {media.length>8 && <input type="search" aria-label="搜尋作答媒體" className="ballot-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜尋媒體或簡稱"/>}
+          <ol ref={list} className="ballot-list" data-many={media.length>8 || undefined}>
             {media.map((item, position) => {
+              if (!matches.has(item)) return null
               const choices = answers[item.id] ?? []
               const skipped = choices.includes('skip')
               const status = choices.length ? describe(choices) : '尚未作答'
@@ -195,7 +219,7 @@ export function Ballot({ media, period, index, answers, onIndex, onToggle, onRes
                     className="ballot-station"
                     data-done={choices.length > 0 || undefined}
                     aria-current={position === index ? 'true' : undefined}
-                    onClick={() => onIndex(position)}
+                    onClick={() => {setQuery(''); onIndex(position)}}
                   >
                     <span className="sr-only">{position + 1}</span>
                     <MediaMark media={item} />
@@ -216,6 +240,7 @@ export function Ballot({ media, period, index, answers, onIndex, onToggle, onRes
               )
             })}
           </ol>
+          {query && !matches.size && <p role="status">沒有符合的媒體</p>}
         </nav>
         <button type="button" className="btn ballot-overview" onClick={onResults}>先看總覽</button>
       </aside>
@@ -233,6 +258,7 @@ export function Ballot({ media, period, index, answers, onIndex, onToggle, onRes
               <ExternalLink size={15} aria-hidden="true" />
               <span className="sr-only">（{current.name}，另開新分頁）</span>
             </a>
+            {location.protocol!=='file:' && <button type="button" className="ballot-public" onClick={onPublic}><Users size={14}/>查看讀者分布</button>}
           </div>
           <Radio position={index} total={media.length} />
         </header>

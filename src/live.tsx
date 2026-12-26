@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { MEDIA } from './catalog'
+import { ALL_MEDIA, MEDIA } from './catalog'
 import type { directory } from '../server/media'
 
 type Feed = ReturnType<typeof directory> & {validFor:number}
@@ -8,12 +8,15 @@ const local = location.protocol === 'file:' || ['127.0.0.1','localhost','[::1]']
 function readCatalog(data: Feed) {
   if (!Number.isFinite(Date.parse(data.generatedAt)) ||
       ![data.last24h, data.publishingMedia24h].every(n => Number.isSafeInteger(n) && n >= 0)) throw Error()
-  return MEDIA.map(item => {
-    const row = data.media.find(m => m.id === item.id)
-    if (!row?.name) throw Error()
+  const rows = new Map(data.media.map(row => [row.id, row]))
+  const media = ALL_MEDIA.flatMap(item => {
+    const row = rows.get(item.id)
+    if (!row?.name) return []
     const aliases = [...new Set([item.name,...item.aliases])].filter(alias => alias !== row.name)
-    return {...item, name:row.name,version:row.version, aliases}
+    return [{...item, name:row.name,version:row.version, aliases}]
   })
+  if (!media.length) throw Error()
+  return media
 }
 
 export function useDirectory(enabled: boolean) {

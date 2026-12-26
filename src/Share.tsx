@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Copy, Download, ImagePlus, Link, Share2 } from 'lucide-react'
-import { cardText, drawCard } from './card'
+import { CARD_SIZE, cardPage, cardText, drawCard } from './card'
+import { useMediaList } from './expressions/useMediaList'
 import { MediaMark } from './art/MediaMark'
 import { answerLabels, type Answers, type Media } from './model'
 import type { ShareEvent } from './metrics'
@@ -23,36 +24,38 @@ export function Share({ answers, media, period, onExit, onEvent }: Props) {
   const [sharing, setSharing] = useState(false)
   const revision = useRef(0)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const rows = selectedRows(media, answers, selection)
-  const text = cardText(rows, period)
+  const [preview, setPreview] = useState(0)
+  const {visible, controls} = useMediaList(media, CARD_SIZE)
+  const selected = useMemo(() => selectedRows(media, answers, selection), [media, answers, selection])
+  const { items, index, count } = useMemo(() => cardPage(selected, preview), [selected, preview])
+  const text = cardText(items, period)
   const url = entryUrl(window.location.href)
   const hasNative = typeof navigator.share === 'function'
-
-  // A delayed clipboard or OS callback must never affect a later trial.
-  useLayoutEffect(() => () => { revision.current++ }, [])
 
   useLayoutEffect(() => {
     let active = true
     setFile(null)
+    setNoImage(false)
     setFallback('')
     const target = canvas.current!
-    const data = selectedRows(media, answers, selection)
     try {
-      drawCard(target, data, period)
-      if (data.length) {
+      drawCard(target, items, period)
+      if (items.length) {
         target.toBlob(blob => {
           if (!active) return
-          if (blob) setFile(new File([blob], 'lean.png', { type: 'image/png' }))
+          const name = count > 1 ? `lean-${index + 1}-of-${count}.png` : 'lean.png'
+          if (blob) setFile(new File([blob], name, { type: 'image/png' }))
           else setNoImage(true)
         }, 'image/png')
       }
     } catch {
       setNoImage(true)
     }
-    return () => { active = false }
-  }, [media, answers, selection, period])
+    // A delayed clipboard or OS callback must never affect a later preview.
+    return () => { active = false; revision.current++ }
+  }, [items, period, index, count])
 
-  function select(next: Set<string>) {
+  function select(next: Set<string>, page: number) {
     if (next.size && !selection.size) onEvent('previews')
     if (!next.size && selection.size) onEvent('exitPreview')
     setFallback('')
@@ -61,6 +64,13 @@ export function Share({ answers, media, period, onExit, onEvent }: Props) {
     setFile(null)
     setNoImage(false)
     setSelection(next)
+    setPreview(page)
+  }
+
+  function include(outlets: readonly Media[]) {
+    const next = new Set([...selection, ...outlets.map(m => m.id)])
+    const position = media.filter(m => next.has(m.id)).findIndex(m => !selection.has(m.id))
+    select(next, Math.floor(position / CARD_SIZE))
   }
 
   function download() {
@@ -126,19 +136,21 @@ export function Share({ answers, media, period, onExit, onEvent }: Props) {
       </div>
       <div className="share-grid">
         <section className="flow-panel pick-list" aria-label="選擇要分享的媒體">
-          <div className="pick-head"><h2>已選 {selection.size} / {media.length} 家</h2>
-            <button className="flow-link" onClick={() => select(selection.size === media.length
-              ? new Set() : new Set(media.map(m => m.id)))}>
-              {selection.size === media.length ? '全部取消' : '全部選取'}
-            </button>
+          <div className="pick-head"><h2>已選 {selected.length} / {media.length} 家</h2>
+            {visible.length > 0 && visible.length < media.length && visible.some(m => !selection.has(m.id)) &&
+              <button className="flow-link" onClick={() => include(visible)}>選取本頁</button>}
+            <button className="flow-link" disabled={selected.length === media.length} onClick={() => include(media)}>全部選取</button>
+            <button className="flow-link" disabled={!selected.length} onClick={() => select(new Set(), 0)}>全部取消</button>
           </div>
-          {media.map(m => (
+          {media.length > CARD_SIZE && <p className="pick-hint">每張最多 {CARD_SIZE} 家，超過會自動分張。搜尋或換頁會保留勾選。</p>}
+          {controls}
+          {visible.map(m => (
             <label key={m.id}>
               <input type="checkbox" checked={selection.has(m.id)} onChange={e => {
+                if (e.target.checked) return include([m])
                 const next = new Set(selection)
-                if (e.target.checked) next.add(m.id)
-                else next.delete(m.id)
-                select(next)
+                next.delete(m.id)
+                select(next,index)
               }} />
               <MediaMark media={m} /><span>{m.name}</span>
               <small>{answerLabels(answers[m.id]).join('、')}</small>
@@ -146,12 +158,20 @@ export function Share({ answers, media, period, onExit, onEvent }: Props) {
           ))}
         </section>
         <section className="share-preview" aria-label="分享預覽">
+          {count > 1 && <>
+            <div className="media-pages">
+              <button className="btn" disabled={!index} onClick={() => select(selection,index - 1)}>上一張</button>
+              <strong aria-live="polite">第 {index + 1} / {count} 張</strong>
+              <button className="btn" disabled={index + 1 === count} onClick={() => select(selection,index + 1)}>下一張</button>
+            </div>
+            <p className="pick-hint">這張有 {items.length} 家。下載、複製文字或系統分享只包含這一張，請逐張確認。</p>
+          </>}
           {!text && <div className="preview-empty">
             <ImagePlus size={44} strokeWidth={1.6} /><h2>勾選媒體後預覽</h2>
             <p>未勾選的內容不會出現在圖卡或文字中。</p>
           </div>}
           <canvas ref={canvas} role="img" aria-label={text || '尚未選擇媒體'} hidden={!text || noImage} />
-          {text && noImage && <p>裝置無法產圖，可改用下方純文字。</p>}
+          {text && noImage && <p>裝置無法產圖，可減少勾選家數或改用下方純文字。</p>}
           {text && <details open={noImage}><summary>查看純文字版本</summary><pre>{text}</pre></details>}
           <div className="flow-actions">
             {hasNative && <button className="btn btn-primary" disabled={!text || sharing || (!file && !noImage)} onClick={share}>
@@ -163,7 +183,7 @@ export function Share({ answers, media, period, onExit, onEvent }: Props) {
             <button className="btn" disabled={!text} onClick={() => copy('text')}><Copy size={17} /> 複製文字</button>
             {url && <button className="btn" onClick={() => copy('link')}><Link size={17} /> 複製活動連結</button>}
           </div>
-          {url ? <p>活動連結會開啟空白問卷，不包含你的回答。{hasNative && '系統分享會附上連結，無法附圖時改用文字。'}</p>
+          {url ? <p>活動連結會開啟首頁，不包含你的回答。{hasNative && '系統分享會附上連結，無法附圖時改用文字。'}</p>
             : <p>離線版只分享圖卡或文字，不會附上裝置內的檔案路徑。</p>}
           {['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
             <p>目前是本機版。其他裝置需能連到相同網站，才能開啟活動連結。</p>}

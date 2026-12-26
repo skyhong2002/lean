@@ -1,7 +1,9 @@
 .studio > p { margin: 8px 0 18px; }
 .studio > .flow-actions { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 24px; }
 .studio-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,390px),1fr)); gap: 14px; margin-block: 22px; }
-.studio-grid fieldset { border: 1px solid var(--line); border-radius: var(--radius-lg); margin: 0; padding: 12px; min-width: 0; }
+.studio-item { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 12px; min-width: 0; background: var(--surface); }
+.studio-grid fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.studio-item > .flow-link { font-size: .86rem; }
 .studio-grid legend { padding-inline: 6px; font-weight: 600; }
 .studio-grid .media-mark { vertical-align: middle; margin-right: 5px; }
 .studio-grid button { padding-inline: 10px; margin: 3px; font-size: 14px; }

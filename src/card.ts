@@ -3,6 +3,14 @@ import { QUESTION } from './model'
 /** Only the rows explicitly selected for sharing belong here. */
 export type CardRow = { name: string; labels: readonly string[] }
 
+// Bound bitmap size on mobile. Keep drawing, plain text and native sharing on the same page.
+export const CARD_SIZE = 8
+export function cardPage(rows: readonly CardRow[], requested: number) {
+  const count = Math.max(1, Math.ceil(rows.length / CARD_SIZE))
+  const index = Math.min(Math.max(requested, 0), count - 1)
+  return { index, count, items: rows.slice(index * CARD_SIZE, (index + 1) * CARD_SIZE) }
+}
+
 const title = '我眼中的媒體'
 const note = '僅代表我的觀察，不代表我的政黨認同或媒體評級。'
 
@@ -93,6 +101,7 @@ export function drawCard(canvas: HTMLCanvasElement, rows: readonly CardRow[], pe
     return { names, labels, height }
   })
   const footer = top + content.reduce((sum, row) => sum + row.height, 0) + 32
+  if (footer + 116 > 4096) throw new Error('圖卡過長，請減少勾選家數或改用純文字。')
   canvas.height = footer + 116
   ctx.textBaseline = 'middle'
   ctx.fillStyle = paper

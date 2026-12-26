@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Download, GripVertical, Undo2 } from 'lucide-react'
 import { MediaMark } from '../art/MediaMark'
+import { useMediaList } from './useMediaList'
 import type { ActivityProps, Values } from './types.ts'
 import './tiers.css'
 
@@ -58,6 +59,7 @@ export function Tiers({ media, period, values, onChange }: ActivityProps) {
   const focus = useRef<string | null>(null)
   const board = useRef<HTMLDivElement>(null)
   const last = history.at(-1)
+  const { visible, controls } = useMediaList(media)
   const classified = media.filter(m => tierOf(values[m.id]).id)
   const text = tierText(media, values, selected, period)
 
@@ -74,7 +76,7 @@ export function Tiers({ media, period, values, onChange }: ActivityProps) {
       selection.delete(medium.id)
       setSelected(selection)
     }
-    focus.current = medium.id
+    focus.current = visible.includes(medium) ? medium.id : null
     const message = (undo ? '已復原，' : '') + medium.name + ' 已移至「' + tierOf(to).label + '」。'
     setNotice(message + (selected.has(medium.id) ? '已取消勾選這家媒體。' : ''))
     onChange(next)
@@ -103,11 +105,12 @@ export function Tiers({ media, period, values, onChange }: ActivityProps) {
           <Undo2 size={16} aria-hidden="true" />復原上一步
         </button>
       </div>
+      {controls}
       <div ref={board} className="flow-panel" onDragLeave={e => {
         if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setOver(null)
       }}>
         {tiers.map(tier => {
-          const items = media.filter(m => tierOf(values[m.id]).id === tier.id)
+          const items = visible.filter(m => tierOf(values[m.id]).id === tier.id)
           return (
             <section key={tier.id} aria-label={tier.label} className="tier-row" data-tier={tier.id}
               data-over={over === tier.id || undefined}
@@ -124,7 +127,7 @@ export function Tiers({ media, period, values, onChange }: ActivityProps) {
               }}>
               <h3>{tier.label} <small>{items.length} 家</small></h3>
               <div className="tier-items">
-                {!items.length && <small>{tier.id ? '尚無媒體' : '已全部分層'}</small>}
+                {!items.length && <small>{visible.length < media.length ? '本層沒有符合的媒體' : tier.id ? '尚無媒體' : '已全部分層'}</small>}
                 {items.map(m => (
                   <div className="tier-item" key={m.id}>
                     <span draggable onDragStart={e => {
@@ -175,7 +178,7 @@ export function Tiers({ media, period, values, onChange }: ActivityProps) {
       <div className="share-grid">
         <section className="flow-panel pick-list" aria-label="選擇要分享的媒體">
           <div className="pick-head">
-            <h2>勾選要分享的媒體</h2>
+            <h2>勾選要分享的媒體{visible.length < media.length && '（含搜尋範圍外）'}</h2>
             <button type="button" className="flow-link" disabled={!selected.size}
               onClick={() => setSelected(new Set())}>全部取消</button>
           </div>

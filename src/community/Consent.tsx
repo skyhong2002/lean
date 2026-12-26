@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { observationPeriod, summary } from '../model'
+import { answerLabels, observationPeriod, summary } from '../model'
 import { CHANNELS, VERSION, type BallotProps, type Channel, type Snapshot } from './types'
 import { CHANNEL_LABELS } from './Sample'
 
@@ -75,7 +75,7 @@ export function Consent({ answers, media, period, snapshot, refresh }: Props) {
   const draft = Object.fromEntries([...answered, ...skipped].map(item => [item.id, answers[item.id]]))
   const signature = JSON.stringify([period, draft, channel, current?.revision])
   const checked = agreement === signature
-  const open = media.length > 0 && active && period === observationPeriod()
+  const open = media.length > 0 && Object.keys(answers).length === Object.keys(draft).length && active && period === observationPeriod()
   const busy = !!pending
 
   useEffect(() => {
@@ -144,25 +144,29 @@ export function Consent({ answers, media, period, snapshot, refresh }: Props) {
   if (!active && !periods.length && !notice && !error) return null
 
   return (
-    <section className="community-panel">
+    <section className="community-panel opt-in">
       <h2>自願參與群體統計</h2>
       {!open ? <p>本期未開放提交或更新，仍可撤回已提交的回答。</p>
         : !answered.length && !skipped.length ? <p>有標註或略過的項目後，就能選擇是否提交。</p> : <>
-          <p>用來統計各家媒體的觀察分布與樣本來源，只公布經審核的彙整結果。不參加也能查看、儲存與分享個人結果。</p>
+          <p>Lean 用這份回答統計讀者對各家媒體的觀察與樣本來源。每家至少 20 份，通過隱私檢查和人工審核後才公布分布。即使不參加，也可以儲存與分享。</p>
+          <details open={answered.length + skipped.length <= 5}>
+            <summary>確認本次送出的 {answered.length + skipped.length} 家媒體與回答</summary>
+            <dl>{[...answered,...skipped].map(item=><div key={item.id}><dt>{item.name}</dt><dd>{answerLabels(answers[item.id]).join('、') || '略過'}</dd></div>)}</dl>
+          </details>
           <p>觀察期　{period}（{VERSION}）</p>
           <p>送出媒體代碼與選項（已答 {answered.length} 家、略過 {skipped.length} 家）、觀察期、題目版本、來源及同意狀態。系統會記錄提交時間，並以隨機憑證管理。不附帳號或引薦網址。</p>
-          <p className="community-note">自觀察期末日零時（臺灣時間）起保存 90 天，期間可在本頁撤回。憑證只存在此瀏覽器，共用者也能管理回答。登出、刪除帳號或清除草稿不會撤回。清除網站資料或遺失憑證後，無法用帳號找回或撤回。</p>
+          <p className="community-note">自觀察期末日零時（臺灣時間）起保存 90 天，期間可在本頁撤回。憑證只存在此瀏覽器，共用者也能管理回答。登出、刪除帳號或清除草稿不會撤回。清除網站資料或遺失憑證後，無法用帳號找回或撤回。<a href="https://github.com/skyhong2002/lean/issues/new" target="_blank" rel="noopener noreferrer">聯絡 Lean 維護者</a>時請勿公開個資、憑證或回答。</p>
           <div className="community-row">
             <label>從哪裡得知本站（選填）　<select className="btn" value={channel} disabled={busy}
               onChange={event => { setSelected(event.target.value as Channel); setAgreement('') }}>
               {CHANNELS.map(id => <option key={id} value={id}>{CHANNEL_LABELS[id]}</option>)}
             </select></label>
           </div>
-          {current && <p>本期已有一份回答。更新會用上方個人結果取代整份回答，只計最新一份。</p>}
+          {current && <p>本期已有一份回答。更新會用這次列出的項目取代整份回答，只計最新一份。</p>}
           <div className="community-row">
             <label><input type="checkbox" checked={checked} disabled={busy}
               onChange={event => setAgreement(event.target.checked ? signature : '')} /> 我同意將這一輪的回答納入群體統計</label>
-            <button className="btn" type="button" disabled={!checked || busy}
+            <button className="btn btn-primary" type="button" disabled={!checked || busy}
               onClick={() => send('submit', period)}>{current ? '更新回答' : '提交回答'}</button>
           </div>
         </>}

@@ -1,3 +1,4 @@
+import { PublicBoard } from './community/PublicBoard'
 import { Community } from './community/Community'
 import { Studio } from './expressions/Studio'
 import { Insights } from './insights/Insights'
@@ -7,7 +8,8 @@ import { createRoot } from 'react-dom/client'
 import './base.css'
 import { Ballot, Header } from './Ballot'
 import { Directory, DirectoryStatus, useDirectory } from './live'
-import { observationPeriod, setAnswer, summary, toggleChoice, type Answers, type Choice } from './model'
+import { answerLabels, observationPeriod, setAnswer, summary, toggleChoice, type Answers, type Choice } from './model'
+import { ALL_MEDIA } from './catalog'
 import { newMetrics, recordCompletion, recordShare, type ShareEvent } from './metrics'
 import { Results } from './Results'
 import { Share } from './Share'
@@ -21,10 +23,18 @@ import './flow.css'
 import { useGuide, MethodPage, type Page } from './Method'
 import { SiteFooter } from './SiteFooter'
 
+// Only public destinations can be linked. A URL never contains answers or a selected outlet.
+const destinations = ['home','public','insights','topics','studio'] as const
+function route(): Page {
+  return destinations.find(id=>location.hash === '#/' + id) ?? 'home'
+}
+
 function App() {
   const guide = useGuide()
   const [period,setPeriod] = useState(() => observationPeriod())
-  const [page, setPage] = useState<Page>('home')
+  const [page, setPage] = useState<Page>(route)
+  const [mode, setMode] = useState<string>()
+  const [outlet, setOutlet] = useState<string>()
   const [session,setSession] = useState<Session | null>(null)
   const [oauthError,setOauthError] = useState(false)
   const user = session?.user ?? null
@@ -34,12 +44,40 @@ function App() {
   const [locked,setLocked] = useState(false)
   const [notice,setNotice] = useState('')
   const [answers, setAnswers] = useState<Answers>({})
-  const [index, setIndex] = useState(0)
+  const [activeId, setActiveId] = useState('')
+  // Only a random entry key goes into browser history. The selected brand
+  // lives with this draft and cannot be recovered after reload or sign-out.
+  const ballotVisits = useRef(new Map<string,string>())
   const [metrics, setMetrics] = useState(newMetrics)
   const directory = useDirectory(session?.media === true)
   const {media: MEDIA} = directory
   const report = useMemo(() => summary(MEDIA, answers), [MEDIA,answers])
+  const index = activeId ? MEDIA.findIndex(item=>item.id===activeId) : 0
   const current = MEDIA[index]
+  const missing = Object.keys(answers).filter(id=>!MEDIA.some(item=>item.id===id))
+  function setIndex(position: number) { setActiveId(MEDIA[position]?.id ?? '') }
+  useEffect(()=>{
+    if (page==='ballot' && current && !activeId) setActiveId(current.id)
+    if (page==='ballot' && activeId && history.state?.visit) ballotVisits.current.set(history.state.visit,activeId)
+  },[current,activeId,page])
+
+  useEffect(() => {
+    function openRoute(event: PopStateEvent) {
+      if (guide.visible || location.pathname.endsWith('/method/') || /^#(method|guide|login-error)/.test(location.hash)) return
+      setMode(undefined)
+      setOutlet(undefined)
+      const target = event.state?.page
+      if (!location.hash && target==='ballot') {
+        const id = ballotVisits.current.get(event.state.visit)
+        if (id) setActiveId(id)
+        setPage(id ? 'ballot' : 'home')
+        return
+      }
+      setPage(!location.hash && ['results','share','login','settings','history'].includes(target) ? target : route())
+    }
+    window.addEventListener('popstate',openRoute)
+    return () => window.removeEventListener('popstate',openRoute)
+  },[guide.visible])
   const focusTarget = useRef<HTMLDivElement>(null)
   const lastPage = useRef(page)
 
@@ -60,6 +98,7 @@ function App() {
   }, [])
 
   function resetDraft() {
+    ballotVisits.current.clear()
     setAnswers({})
     setIndex(0)
     setPeriod(observationPeriod())
@@ -75,6 +114,7 @@ function App() {
     setSession(updated)
     setLocked(false)
     if (!next) {
+      if (location.hash.startsWith('#/') || history.state?.page) history.replaceState(null,'',location.pathname)
       resetDraft()
       setPage('home')
     }
@@ -135,11 +175,12 @@ function App() {
   },[])
 
   function restore(row: Saved) {
+    ballotVisits.current.clear()
     setPeriod(row.period)
     setAnswers(row.answers)
     setIndex(Math.max(0,MEDIA.findIndex(item => !row.answers[item.id])))
+    navigate('results')
     setMetrics(newMetrics())
-    setPage('results')
   }
 
   function navigate(to: Page) {
@@ -150,7 +191,11 @@ function App() {
     }
     if (import.meta.env.MODE === 'research' && page === 'study' && !window.confirm('離開後會清除研究練習和觀察筆記。你的媒體作答會保留。確定離開？')) return
     if (guide.visible) guide.close()
-    if (location.hash === '#method') history.replaceState(null,'',location.pathname + location.search)
+    const hash = destinations.some(id => id === to) && to !== 'home' ? '#/' + to : ''
+    if (location.protocol !== 'file:' && to !== 'study') {
+      const state = to==='ballot' ? {page:to,visit:crypto.randomUUID()} : {page:to}
+      history.pushState(state,'',location.pathname + location.search + hash)
+    }
     if (page === 'share') track('exitPreview')
     if (to === 'results' && report.answered.length) {
       setMetrics(prev => ({ ...prev, eligible: true }))
@@ -163,10 +208,16 @@ function App() {
     setPage(to)
   }
 
-  function change(choice: Choice) {
+  function explore(to: Page, detail?:string) {
+    setMode(to==='studio' ? detail : undefined)
+    setOutlet(to==='public' ? detail : undefined)
+    navigate(to)
+  }
+
+  function change(id:string, choice: Choice) {
     const now = performance.now()
     setMetrics(prev => prev.startedAt === null ? { ...prev, startedAt: now } : prev)
-    setAnswers(prev => setAnswer(prev, current.id, toggleChoice(prev[current.id], choice)))
+    setAnswers(prev => setAnswer(prev, id, toggleChoice(prev[id], choice)))
   }
 
   function clearOne(id: string) {
@@ -176,11 +227,11 @@ function App() {
   function clearAll() {
     if (!window.confirm('要清除這一輪的全部回答嗎？清除後無法復原。')) return
     resetDraft()
-    setPage('ballot')
+    navigate('ballot')
   }
 
   function edit(id: string) {
-    setIndex(MEDIA.findIndex(m => m.id === id))
+    setActiveId(id)
     navigate('ballot')
   }
 
@@ -197,17 +248,28 @@ function App() {
   return (
     <Directory.Provider value={directory}>
       <Header page={page} guide={guide} user={user} online={!!session}
-        onAccount={navigate} onSignOut={() => setUser(null)} onHome={() => navigate('home')} answered={Object.keys(answers).length} total={MEDIA.length}
+        onExplore={explore} onAccount={navigate} onSignOut={() => setUser(null)} onHome={() => navigate('home')} answered={Object.keys(answers).length} total={MEDIA.length}
         onBallot={() => navigate('ballot')} onResults={results} onStudy={() => navigate('study')} />
       <div hidden={guide.visible} ref={focusTarget} tabIndex={-1} className="page-content">
         {notice && <p className="local-notice" role="alert">{notice}</p>}
-        {page === 'studio' && <Studio/>}
-        {page === 'insights' && <Insights/>}
-        {page === 'topics' && <Topics/>}
-        {page === 'home' && <Home onExplore={navigate} period={period} answers={answers} signedIn={!!user} online={!!session}
+        {!!missing.length && !!MEDIA.length && <div className="local-notice">
+          <p role="status">有 {missing.length} 家已標註媒體暫時未出現在最新名單。可以等名單恢復，或在總覽移除暫缺回答，再儲存或提交。</p>
+          {page === 'results' && missing.map(id=>{
+            const name = ALL_MEDIA.find(m=>m.id===id)?.name ?? id
+            return <div key={id} className="flow-actions">
+              <span>{name} · {answerLabels(answers[id]).join('、') || '略過'}</span>
+              <button className="flow-link" aria-label={'移除'+name+'的暫缺回答'} onClick={()=>clearOne(id)}>移除</button>
+            </div>
+          })}
+        </div>}
+        {page === 'public' && <PublicBoard initialId={outlet} onMedia={edit} onStart={()=>edit(report.pending[0]?.id ?? MEDIA[0]?.id)}/>}
+        {page === 'studio' && <Studio onMedia={edit} initial={mode}/>}
+        {page === 'insights' && <Insights onMedia={edit} onPublic={id=>explore('public',id)}/>}
+        {page === 'topics' && <Topics onMedia={edit}/>}
+        {page === 'home' && <Home onExplore={explore} onChange={change} period={period} answers={answers} signedIn={!!user} online={!!session}
           onStart={() => edit(report.pending[0]?.id ?? MEDIA[0].id)}
-          onMedia={i => edit(MEDIA[i].id)} onResults={results} onAccount={() => navigate('login')}
-          onHistory={() => navigate('history')} guide={guide} />}
+          onMedia={edit} onResults={results} onAccount={() => navigate('login')}
+          onHistory={() => navigate('history')} />}
         {session && (page === 'login' || page === 'settings' || page === 'history') &&
           <Account screen={page} user={user} google={session.google} onUser={setUser} onRestore={restore}
             onNavigate={navigate} hasDraft={Object.keys(answers).length > 0} oauthError={oauthError} />}
@@ -215,12 +277,16 @@ function App() {
           <DirectoryStatus />
           {page === 'results' && location.protocol !== 'file:' && <Community key={period} media={[]} period={period} answers={{}}/>}
         </main>}
-        {!!MEDIA.length && page === 'ballot' && <Ballot media={MEDIA} period={period} index={index}
-          answers={answers} onIndex={setIndex} onToggle={change} onReset={() => clearOne(current.id)}
+        {!!MEDIA.length && page === 'ballot' && !current && <main className="flow">
+          <h1>目前這家媒體暫時無法載入</h1><p>先前的選擇仍留在本頁，請稍後再試或改選另一家。</p>
+          <button className="btn" onClick={()=>navigate('home')}>選擇其他媒體</button>
+        </main>}
+        {current && page === 'ballot' && <Ballot onPublic={()=>explore('public',current.id)} media={MEDIA} period={period} index={index}
+          answers={answers} onIndex={setIndex} onToggle={choice=>change(current.id,choice)} onReset={() => clearOne(current.id)}
           onNext={() => index === MEDIA.length - 1 ? results() : setIndex(index + 1)}
           onResults={results} />}
         {!!MEDIA.length && page === 'results' && <Results canReset={metrics.startedAt !== null || Object.keys(answers).length > 0}
-          save={session && Object.keys(answers).length > 0 &&
+          save={session && !missing.length && Object.keys(answers).length > 0 &&
             <Save key={JSON.stringify([user?.id,period,answers])} user={user} period={period} answers={answers}
               onLogin={() => navigate('login')} onHistory={() => navigate('history')} />} report={report} period={period} onEdit={edit}
           onClear={clearOne} onClearAll={clearAll} onShare={() => navigate('share')}
