@@ -93,7 +93,8 @@ it('keeps only a tombstone after withdrawal, including after restoring a backup'
     const copy = new DatabaseSync(dir + '/copy.sqlite')
     try {
       const restored = submissions(copy, key)
-      expect(restored.get(period, receipt)).toBeNull()
+      expect(restored.get(period, receipt)).toBe('withdrawn')
+      expect(restored.get(period, other)).toBeNull()
       expect(restored.write(withdraw, false)).toEqual({ ok: true, revision: 2 })
       for (const body of [submit, edit, { ...submit, revision: 2 }])
         expect(() => restored.write(body, true)).toThrow(SubmissionError)

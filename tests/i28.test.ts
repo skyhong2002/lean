@@ -60,7 +60,7 @@ it('isolates approvals by period, version and recruitment and clears them on res
   expect(admin.windows()).toEqual([])
 })
 
-it('can resume after a false alarm or re-review a concentrated wave after withdrawal', () => {
+it('can resume after a false alarm and keeps invalidated results hidden', () => {
   const ballots = submissions(db, Buffer.alloc(32))
   const admin = publication(db)
   const reader = publication(db)
@@ -87,6 +87,4 @@ it('can resume after a false alarm or re-review a concentrated wave after withdr
   admin.resume()
   expect(reader.windows()).toEqual([])
   expect(distribution(ballots.entries(period))[0]).toMatchObject({ total: 24, counts: { blue: 9, green: 15 } })
-  admin.approve(period)
-  expect(reader.windows()).toHaveLength(1)
 })

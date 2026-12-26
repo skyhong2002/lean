@@ -10,5 +10,5 @@ export type Report = {
   id:string; total:number; counts:Record<Choice,number>
   sample: { channels:Partial<Record<Channel, number>>; maxShift:number|null } | null
 }
-export type Snapshot = { active:boolean; windows:WindowInfo[]; current:Omit<Submission,'answers'>|null; reports:Report[]; paused:boolean }
+export type Snapshot = { active:boolean; withdrawn?:boolean; windows:WindowInfo[]; current:Omit<Submission,'answers'>|null; reports:Report[]; paused:boolean }
 export type BallotProps = { period:string; answers:Answers; media:readonly Media[] }

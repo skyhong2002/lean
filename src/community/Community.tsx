@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Consent, readReceipt } from './Consent'
+import { Consent, readReceipt, forgetReceipt } from './Consent'
 import { Timeline } from './Timeline'
 import { Compare } from './Compare'
 import { Distribution } from './Distribution'
@@ -8,7 +8,7 @@ import type { BallotProps, Snapshot } from './types'
 import './community.css'
 
 export function Community(props:BallotProps) {
-  const { period, media, answers } = props
+  const { period, media } = props
   const [view,setView] = useState(period)
   const [snapshot,setSnapshot] = useState<Snapshot & {view:string}>()
   const [failed,setFailed] = useState(false)
@@ -29,6 +29,7 @@ export function Community(props:BallotProps) {
         if (!r.ok) throw Error()
         const result:Snapshot = await r.json()
         if (!active) return
+        if (result.withdrawn && receipt) forgetReceipt(period,receipt)
         setSnapshot({...result,view})
         setFailed(false)
       } catch {
@@ -47,7 +48,7 @@ export function Community(props:BallotProps) {
   const selected = windows.find(w => w.period === view)
   return <div className="community">
     <Consent {...props} snapshot={snapshot} refresh={refresh}/>
-    {Object.keys(answers).length > 0 && (snapshot.active || windows.length > 0 || paused) &&
+    {(snapshot.active || windows.length > 0 || paused) &&
       <details onToggle={event=>setShow(event.currentTarget.open)}>
         <summary>查看已公開的群體分布</summary>
         {show && (paused ? <p>目前暫停發布。</p> : <>

@@ -32,4 +32,6 @@
 
 ## 題目與文章
 
-未設定 `LEAN_CONTENT_FILE` 時不提供材料。設定後由服務讀取編輯維護的本機 JSON 文件。根物件的 `materials` 使用 [Material](../server/curation.ts) 清單，`topics` 使用 [Topic](../src/topics/content.ts) 清單，另加布林欄位 `approved`。每題只給一個現行版本，改題意要換版。時間戳採 Unix 毫秒。編輯須先核實所有對外資料的權利、來源及連結。不要把草稿、內部備註或機密放進對外議題欄位。文章授權只涵蓋核准的摘錄。來源在揭曉前隱藏於畫面，瀏覽器仍可讀取。更正或撤回採用高版本，網站每 30 秒及切回前景時重讀。
+未設定 `LEAN_CONTENT_FILE` 時不提供材料。原始檔包含未核准的內容及內部審查欄位，請放在專案外或 `private/` 下，例如以 `LEAN_CONTENT_FILE=private/editorial.json npm run server` 在本機讀取。這個目錄已排除於 Git 與開發伺服器的檔案存取範圍。請勿將原始檔放在根目錄、`public/`、`dist/` 或其他可下載的目錄。
+
+設定後由服務讀取編輯維護的本機 JSON 文件。根物件的 `materials` 使用 [Material](../server/curation.ts) 清單，`topics` 使用 [Topic](../src/topics/content.ts) 清單，另加布林欄位 `approved`。每題只給一個現行版本，改題意要換版。時間戳採 Unix 毫秒。編輯須先核實所有對外資料的權利、來源及連結。不要把草稿、內部備註或機密放進對外議題欄位。文章授權只涵蓋核准的摘錄。來源在揭曉前隱藏於畫面，瀏覽器仍可讀取。更正或撤回採用高版本，網站每 30 秒及切回前景時重讀。

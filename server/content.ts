@@ -1,3 +1,4 @@
+import { usable } from '../src/topics/evidence.ts'
 import { readFileSync } from 'node:fs'
 import { currentMaterials, type Material } from './curation.ts'
 import type { Topic, Content } from '../src/topics/content.ts'
@@ -10,12 +11,13 @@ export function publish(bundle:Bundle, now:number):Content {
     ({id,version,status,source,url,excerpt,context,license:{approved:true,startsAt:license.startsAt,expiresAt:license.expiresAt}}))
   const ids = new Set<string>()
   const topics:Topic[] = []
-  for (const {approved,poll,evidence,statements,quiz,related} of bundle.topics) {
+  for (const {approved,poll,evidence:sources,statements,quiz,related} of bundle.topics) {
     if (ids.has(poll.id)) throw Error('同一議題只能提供一個現行版本。')
     ids.add(poll.id)
+    const evidence = sources.filter(usable)
     if (approved !== true || poll.status !== 'published' || !Number.isSafeInteger(poll.version) || poll.version < 1 ||
         !(poll.opensAt <= now && poll.publishedAt <= now && now < poll.closesAt) ||
-        !evidence.length || !evidence.every(item => item.locator.trim() && item.context.trim() && /^https:\/\//.test(item.url))) continue
+        !evidence.length) continue
     topics.push({
       poll:{...poll,activity24h:null}, evidence, statements,
       quiz:quiz.filter(q=>q.approved===true && q.disputed===false),

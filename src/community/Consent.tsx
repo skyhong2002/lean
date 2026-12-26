@@ -12,6 +12,11 @@ export function readReceipt(period: string) {
   } catch { return null }
 }
 
+// A delayed response must not erase another tab's newer submission.
+export function forgetReceipt(period:string, receipt:string) {
+  if (readReceipt(period) === receipt) localStorage.removeItem(prefix + period)
+}
+
 function receiptPeriods() {
   const periods: string[] = []
   try {
@@ -50,7 +55,8 @@ async function lookup(period: string, receipt: string) {
     ...request, headers: { 'X-Lean-Receipt': receipt }, signal: AbortSignal.timeout(15000),
   })
   if (!res.ok) throw Error()
-  const { current }: Snapshot = await res.json()
+  const { current, withdrawn }: Snapshot = await res.json()
+  if (withdrawn) return 'withdrawn'
   return current === null ? null : current.revision
 }
 
@@ -99,7 +105,7 @@ export function Consent({ answers, media, period, snapshot, refresh }: Props) {
       }
       const revision = submit ? current?.revision ?? 0
         : target === period && current ? current.revision : await lookup(target, receipt)
-      if (revision !== null) {
+      if (typeof revision === 'number') {
         const res = await fetch('/api/community', {
           ...request, method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -121,7 +127,7 @@ export function Consent({ answers, media, period, snapshot, refresh }: Props) {
       }
       // A timed-out first submission could still arrive while the period is open.
       const unresolved = revision === null && target === observationPeriod()
-      if (!submit && !unresolved && receipt === readReceipt(target)) localStorage.removeItem(prefix + target)
+      if (!submit && !unresolved) forgetReceipt(target,receipt)
       setAgreement('')
       setSelected(null)
       if (submit) setNotice(current ? '已更新本期回答。' : '已提交本期回答。')

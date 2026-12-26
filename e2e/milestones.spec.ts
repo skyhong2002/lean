@@ -97,3 +97,55 @@ test('sources have keyboard tabs and editorial pages do not invent content',asyn
   await expect(page.getByText(/目前沒有可供短回合/)).toBeVisible()
   await layout(page)
 })
+
+test('readers can browse published periods without giving an answer', async ({page})=>{
+  const end = new Date(Date.now()-86400_000)
+  const {observationPeriod} = await import('../src/model')
+  const period = observationPeriod(end)
+  await page.route('**/api/community?*',async route=>{
+    const response = await route.fetch()
+    const state = await response.json()
+    const time = end.toISOString()
+    state.windows = [{period,version:'media-v1',recruitment:'站內自願參與',start:time,end:time,updatedAt:time}]
+    state.active = false
+    await route.fulfill({response,json:state})
+  })
+  await page.goto('/')
+  await page.getByRole('button',{name:/^總覽/}).click()
+  const panel = page.getByText('查看已公開的群體分布')
+  await expect(panel).toBeVisible()
+  await panel.click()
+  await page.getByLabel('觀察期　').selectOption(period)
+  await expect(page.getByRole('heading',{name:'同期媒體比較'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'我的分類與同期結果'})).toHaveCount(0)
+})
+
+test('after losing withdrawal confirmation a new submission gets a fresh receipt',async({page})=>{
+  const summary = page.getByRole('button',{name:/^總覽/})
+  async function submit() {
+    await button(page,'開始標註').click()
+    await page.getByRole('button',{name:/^接觸不足/}).click()
+    await summary.click()
+    await page.getByRole('checkbox',{name:/我同意/}).check()
+    await button(page,'提交回答').click()
+    await expect(button(page,'更新回答')).toBeVisible()
+  }
+  await page.goto('/')
+  await submit()
+  const receipt = await page.evaluate(()=>localStorage.getItem(localStorage.key(0)!))
+  await page.route('**/api/community',async route=>{
+    const r = await route.fetch()
+    expect(r.ok()).toBe(true)
+    await route.abort()
+  },{times:1})
+  page.once('dialog',d=>d.accept())
+  await page.getByRole('button',{name:/撤回回答/}).click()
+  await expect(page.getByText(/無法確認送件狀態/)).toBeVisible()
+  await page.reload()
+  await summary.click()
+  await expect(page.getByText('自願參與群體統計')).toBeVisible()
+  await expect.poll(()=>page.evaluate(()=>localStorage.length)).toBe(0)
+  await button(page,'Lean，回到首頁').click()
+  await submit()
+  expect(await page.evaluate(()=>localStorage.getItem(localStorage.key(0)!))).not.toEqual(receipt)
+})

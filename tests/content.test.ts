@@ -28,6 +28,10 @@ it('never promotes a scheduled, unapproved or withdrawn topic, or its rejected q
   expect(publish(input,1).topics).toHaveLength(0)
   expect(publish(input,2).topics[0].quiz).toEqual([])
   expect(publish(input,5).topics).toHaveLength(0)
+  const invalid = {...row.evidence[0],date:'2026-02-30'}
+  expect(publish({...input,topics:[{...row,evidence:[invalid]}]},2).topics).toEqual([])
+  const mixed = {...row,evidence:[invalid,...row.evidence]}
+  expect(publish({...input,topics:[mixed]},2).topics[0].evidence).toEqual(row.evidence)
   row.approved=false
   expect(publish(input,2).topics).toHaveLength(0)
   expect(publish({...input,topics:[{...row,approved:true,poll:{...row.poll,status:'withdrawn'}}]},2).topics).toHaveLength(0)

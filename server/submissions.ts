@@ -41,12 +41,13 @@ export function submissions(db: DatabaseSync, key: Buffer) {
     return { period, revision, ...data }
   }
 
-  function get(period: string, receipt: string): Submission | null {
+  function get(period: string, receipt: string): Submission | 'withdrawn' | null {
     validatePeriod(period)
     const hash = receiptHash(period, receipt)
     if (period <= cutoff()) return null
     const row = find.get(period, VERSION, hash)
-    if (!row?.payload) return null
+    if (!row) return null
+    if (!row.payload) return 'withdrawn'
     const { answers, channel, revision } = entry(period, row)
     return { answers, channel, revision }
   }

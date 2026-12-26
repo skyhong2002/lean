@@ -28,9 +28,10 @@ export function community(db: DatabaseSync, key: Buffer, active: boolean) {
     validatePeriod(period)
     return transaction(() => {
       const windows = gate.windows().filter(w => !log.blocked(w.period))
-      const current = receipt ? store.get(period,receipt) : null
+      const status = receipt ? store.get(period,receipt) : null
       const reports = windows.some(w => w.period === view) ? distribution(store.entries(view)) : []
-      return {active,windows,current,reports,paused:gate.paused()}
+      const result = {active,windows,reports,paused:gate.paused()}
+      return status === 'withdrawn' ? {...result,current:null,withdrawn:true} : {...result,current:status}
     })
   }
   function write(body:Record<string,unknown>) {
