@@ -47,7 +47,6 @@ type HeaderProps = {
   onSignOut: () => void
   online: boolean
   user: User | null
-  onBallot: () => void
   onResults: () => void
   onStudy: () => void
   answered: number
@@ -98,7 +97,7 @@ function AccountMenu({ user, onAccount, onSignOut, answered }: HeaderProps) {
 }
 
 export function Header(props: HeaderProps) {
-  const { guide, onBallot, onHome, onResults, onStudy, answered, total, online, user } = props
+  const { guide, onHome, onResults, onStudy, answered, total, online, user } = props
   const page = guide.visible ? null : props.page
   return (
     <header className="site-header">
@@ -110,8 +109,8 @@ export function Header(props: HeaderProps) {
           <button type="button" onClick={onHome} aria-current={page==='home'?'page':undefined}>
             <LayoutDashboard size={16}/>即時看板
           </button>
-          <button type="button" onClick={onBallot} aria-current={page === 'ballot' ? 'page' : undefined}>
-            <ListChecks size={16}/>逐家標註
+          <button type="button" onClick={()=>props.onExplore('contribute')} aria-current={page === 'contribute' ? 'page' : page === 'ballot' ? 'true' : undefined}>
+            <ListChecks size={16}/>貢獻
           </button>
           {location.protocol!=='file:' && <button type="button" onClick={()=>props.onExplore('public')} aria-current={page==='public'?'page':undefined}><Users size={16}/>群體分布</button>}
           {location.protocol!=='file:' && <button type="button" onClick={()=>props.onExplore('topics')} aria-current={page==='topics'?'page':undefined}><Newspaper size={16}/>新聞與議題</button>}
@@ -123,7 +122,7 @@ export function Header(props: HeaderProps) {
             aria-current={page === 'results' ? 'page' : page === 'share' ? 'true' : undefined}
           >
             總覽與提交
-            {total > 0 && <><span className="site-count" aria-hidden="true">{answered}/{total}</span>
+            {page !== 'home' && total > 0 && <><span className="site-count" aria-hidden="true">{answered}/{total}</span>
             <span className="sr-only">，已處理 {answered} 家，共 {total} 家</span></>}
           </button>
           {import.meta.env.MODE === 'research' && <button type="button" onClick={onStudy} className="site-study" aria-label="試用研究" aria-current={page === 'study' ? 'page' : undefined}>

@@ -12,7 +12,9 @@ test('optional submission, revision and withdrawal remain independent of persona
   const sent:string[]=[]
   page.on('request',req=>{if(req.method()==='POST') sent.push(new URL(req.url()).pathname)})
   await page.goto('/')
-  await button(page,'開始標註').click()
+  await button(page,'貢獻').click()
+  await expect(page).toHaveURL(/#\/contribute$/)
+  await button(page,'逐家標註').click()
   await page.getByRole('button',{name:/^接觸不足/}).click()
   await page.getByRole('button',{name:/^總覽/}).click()
   const agree=page.getByRole('checkbox',{name:/我同意/})
@@ -42,7 +44,7 @@ test('optional submission, revision and withdrawal remain independent of persona
 test('preferences, alignment, person, PNG and tiers are separate and private',async({page})=>{
   await page.setViewportSize({width:375,height:840})
   await page.goto('/')
-  await button(page,'我的媒體清單').click()
+  await button(page,'偏好清單').click()
   const first=page.locator('.studio-grid fieldset').first()
   await first.getByText('我喜歡看').click()
   await expect(page.getByRole('checkbox')).not.toBeChecked()
@@ -83,7 +85,7 @@ test('sources have keyboard tabs and editorial pages do not invent content',asyn
   await page.setViewportSize({width:320,height:720})
   await page.emulateMedia({colorScheme:'dark'})
   await page.goto('/')
-  await button(page,'媒體規模與認知').click()
+  await button(page,'媒體規模').click()
   await page.getByRole('tab',{name:'新聞文章'}).focus()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('tab',{name:'頻道與影片'})).toHaveAttribute('aria-selected','true')
@@ -92,7 +94,7 @@ test('sources have keyboard tabs and editorial pages do not invent content',asyn
   await expect(page.getByRole('tab',{name:'網站流量'})).toHaveAttribute('aria-selected','true')
   await layout(page)
   await button(page,'Lean，回到首頁').click()
-  await button(page,'時事與文章').click()
+  await button(page,'新聞與議題').click()
   await expect(page.getByText('目前沒有開放作答的議題。')).toBeVisible()
   await expect(page.getByText(/目前沒有可供短回合/)).toBeVisible()
   await layout(page)
@@ -123,7 +125,8 @@ test('readers can browse published periods without giving an answer', async ({pa
 test('after losing withdrawal confirmation a new submission gets a fresh receipt',async({page})=>{
   const summary = page.getByRole('button',{name:/^總覽/})
   async function submit() {
-    await button(page,'開始標註').click()
+    await button(page,'貢獻').click()
+    await button(page,'逐家標註').click()
     await page.getByRole('button',{name:/^接觸不足/}).click()
     await summary.click()
     await page.getByRole('checkbox',{name:/我同意/}).check()

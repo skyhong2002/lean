@@ -26,8 +26,7 @@
 .dash-stats small { margin-left:6px; font-size:13px; color:var(--muted) }
 .dash-source { margin-top:-11px; font-size:12px }
 .dash-source a { margin-inline:3px }
-.dash-lead,.dash-columns { display:grid; align-items:start; gap:18px; grid-template-columns:minmax(0,2fr) minmax(330px,1fr) }
-.dash-columns { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch }
+.dash-lead { display:grid; align-items:start; gap:18px; grid-template-columns:minmax(0,2fr) minmax(330px,1fr) }
 .dash-side { display:grid; gap:12px; min-width:0; grid-template-columns:minmax(0,1fr) }
 .dash-panel { min-width:0; overflow:hidden; container-type:inline-size }
 .dash-top { padding:16px 18px 0 }
@@ -109,7 +108,7 @@
   .dash-lead { grid-template-columns:minmax(0,1.8fr) minmax(290px,1fr) }
 }
 @media(max-width:880px) {
-  .dash-lead,.dash-columns { grid-template-columns:minmax(0,1fr) }
+  .dash-lead { grid-template-columns:minmax(0,1fr) }
 }
 @container (max-width:660px) {
   .dash-head { display:none }
@@ -160,4 +159,12 @@
   .dash-title h1 { font-size:19px }
   .dash-title .dash-actions { flex:none }
   .dash-title .btn { padding-inline:5px; font-size:12px }
+}
+
+.contribute-note { padding:16px 18px }
+.contribute-note h2 { margin:0; font-size:16px }
+.contribute-note p { color:var(--muted); font-size:14px; margin:8px 0 }
+.contribute .dash-title .dash-actions { gap:8px }
+@media(max-width:490px) {
+  .contribute .dash-title .dash-actions { flex:1 0 100%; justify-content:flex-start }
 }

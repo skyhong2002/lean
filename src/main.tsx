@@ -15,6 +15,7 @@ import { Results } from './Results'
 import { Share } from './Share'
 import { Study } from './Study'
 import { Home } from './Home'
+import { Contribute } from './Contribute'
 import { Account } from './Account'
 import { Save } from './Save'
 import { api, bindAccount, type Session, type Saved, type User } from './api'
@@ -24,7 +25,7 @@ import { useGuide, MethodPage, type Page } from './Method'
 import { SiteFooter } from './SiteFooter'
 
 // Only public destinations can be linked. A URL never contains answers or a selected outlet.
-const destinations = ['home','public','insights','topics','studio'] as const
+const destinations = ['home','contribute','public','insights','topics','studio'] as const
 function route(): Page {
   return destinations.find(id=>location.hash === '#/' + id) ?? 'home'
 }
@@ -249,10 +250,10 @@ function App() {
     <Directory.Provider value={directory}>
       <Header page={page} guide={guide} user={user} online={!!session}
         onExplore={explore} onAccount={navigate} onSignOut={() => setUser(null)} onHome={() => navigate('home')} answered={Object.keys(answers).length} total={MEDIA.length}
-        onBallot={() => navigate('ballot')} onResults={results} onStudy={() => navigate('study')} />
+        onResults={results} onStudy={() => navigate('study')} />
       <div hidden={guide.visible} ref={focusTarget} tabIndex={-1} className="page-content">
         {notice && <p className="local-notice" role="alert">{notice}</p>}
-        {!!missing.length && !!MEDIA.length && <div className="local-notice">
+        {page !== 'home' && !!missing.length && !!MEDIA.length && <div className="local-notice">
           <p role="status">有 {missing.length} 家已標註媒體暫時未出現在最新名單。可以等名單恢復，或在總覽移除暫缺回答，再儲存或提交。</p>
           {page === 'results' && missing.map(id=>{
             const name = ALL_MEDIA.find(m=>m.id===id)?.name ?? id
@@ -262,11 +263,12 @@ function App() {
             </div>
           })}
         </div>}
-        {page === 'public' && <PublicBoard initialId={outlet} onMedia={edit} onStart={()=>edit(report.pending[0]?.id ?? MEDIA[0]?.id)}/>}
+        {page === 'public' && <PublicBoard initialId={outlet} onMedia={edit} onStart={()=>navigate('contribute')}/>}
         {page === 'studio' && <Studio onMedia={edit} initial={mode}/>}
         {page === 'insights' && <Insights onMedia={edit} onPublic={id=>explore('public',id)}/>}
         {page === 'topics' && <Topics onMedia={edit}/>}
-        {page === 'home' && <Home onExplore={explore} onChange={change} period={period} answers={answers} signedIn={!!user} online={!!session}
+        {page === 'home' && <Home onExplore={explore}/>}
+        {page === 'contribute' && <Contribute onExplore={explore} onChange={change} period={period} answers={answers} signedIn={!!user} online={!!session}
           onStart={() => edit(report.pending[0]?.id ?? MEDIA[0].id)}
           onMedia={edit} onResults={results} onAccount={() => navigate('login')}
           onHistory={() => navigate('history')} />}
@@ -279,7 +281,7 @@ function App() {
         </main>}
         {!!MEDIA.length && page === 'ballot' && !current && <main className="flow">
           <h1>目前這家媒體暫時無法載入</h1><p>先前的選擇仍留在本頁，請稍後再試或改選另一家。</p>
-          <button className="btn" onClick={()=>navigate('home')}>選擇其他媒體</button>
+          <button className="btn" onClick={()=>navigate('contribute')}>選擇其他媒體</button>
         </main>}
         {current && page === 'ballot' && <Ballot onPublic={()=>explore('public',current.id)} media={MEDIA} period={period} index={index}
           answers={answers} onIndex={setIndex} onToggle={choice=>change(current.id,choice)} onReset={() => clearOne(current.id)}

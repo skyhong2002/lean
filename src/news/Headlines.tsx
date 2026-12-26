@@ -77,7 +77,7 @@ export function NewsProvider({children}:{children:ReactNode}) {
   return <NewsContext.Provider value={{feed:live ? feed : null,retry}}>{children}</NewsContext.Provider>
 }
 
-type MediaAction = {onMedia:(id:string)=>void}
+type MediaAction = {onMedia?:(id:string)=>void}
 type Props = MediaAction & {onMore?:()=>void; compact?:boolean}
 
 function Story({article,compact,onMedia}: Props & {article:NewsArticle}) {
@@ -98,7 +98,7 @@ function Story({article,compact,onMedia}: Props & {article:NewsArticle}) {
       {!compact && <button type="button" onClick={copyLink} title="複製原文連結" aria-label={'複製原文連結，'+article.title}>
         <Copy size={14}/>
       </button>}
-      {outlet && <button type="button" onClick={()=>onMedia(outlet.id)} aria-label={'標註媒體觀點，'+outlet.name}>
+      {outlet && onMedia && <button type="button" onClick={()=>onMedia(outlet.id)} aria-label={'標註媒體觀點，'+outlet.name}>
         <PenLine size={13}/>標註媒體
       </button>}
     </div>

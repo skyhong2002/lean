@@ -28,11 +28,43 @@ async function directory(page:Page) {
   }
 }
 
-test('dashboard answers span pages, require consent, and stay retractable',async({page})=>{
+async function contribute(page:Page) {
+  await page.getByRole('button',{name:'貢獻觀察',exact:true}).click()
+  await expect(page).toHaveURL(/#\/contribute$/)
+}
+
+test('public results stay separate from a draft across routes and reloads',async({page})=>{
+  const writes:string[]=[]
+  page.on('request',req=>{if(req.method()==='POST') writes.push(req.url())})
+  await directory(page)
+  const results=page.locator('.home-results')
+  await expect(results).toContainText('尚無公開結果')
+  await expect(results).not.toContainText('0.0%')
+  await expect(page.locator('main input, main select, main textarea, .dash-picks, .dash-mine')).toHaveCount(0)
+  await expect(page.getByRole('button',{name:/標註媒體觀點/})).toHaveCount(0)
+  await page.getByRole('button',{name:'下一頁結果'}).click()
+  await expect(results).toContainText('9–16')
+  await page.getByRole('button',{name:'上一頁結果'}).click()
+  await contribute(page)
+  await page.getByLabel('沃草 偏綠').check()
+  await page.goBack()
+  await expect(page.locator('.home-result-row').first()).toContainText('沃草')
+  await expect(page.locator('.home-result-row [data-choice=green]').first()).toContainText('—')
+  await expect(page.locator('main input,main select,.dash-mine')).toHaveCount(0)
+  await page.goForward()
+  await expect(page.getByLabel('沃草 偏綠')).toBeChecked()
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('貢獻媒體觀察')
+  await expect(page.getByLabel('沃草 偏綠')).not.toBeChecked()
+  expect(writes).toEqual([])
+})
+
+test('contribution answers span pages, require consent, and stay retractable',async({page})=>{
   const writes:string[]=[]
   page.on('request',req=>{if(req.method()==='POST') writes.push(new URL(req.url()).pathname)})
   await page.setViewportSize({width:390,height:844})
   await directory(page)
+  await contribute(page)
   const first=page.getByRole('checkbox',{name:'沃草 偏綠'})
   await first.check()
   await page.getByRole('checkbox',{name:'沃草 偏藍'}).check()
@@ -60,6 +92,7 @@ test('dashboard answers span pages, require consent, and stay retractable',async
 
 test('header destinations, media selection and draft survive navigation and feed changes',async({page})=>{
   const update=await directory(page)
+  await page.getByRole('button',{name:'更多新聞'}).click()
   await page.getByRole('button',{name:'標註媒體觀點，民視新聞網'}).click()
   await page.getByRole('button',{name:/^偏紅/}).click()
   await update('cna')
@@ -80,6 +113,7 @@ test('header destinations, media selection and draft survive navigation and feed
   await page.goBack()
   await expect(page.locator('main:visible h1')).toHaveText('媒體規模與認知')
   await nav.getByRole('button',{name:'即時看板'}).click()
+  await contribute(page)
   await page.getByLabel('搜尋媒體或簡稱').fill('ftv')
   await expect(page.getByRole('checkbox',{name:'民視新聞網 偏紅'})).toBeChecked()
   for (const width of [320,768,1024,1440]) {
@@ -106,7 +140,9 @@ test('browser history restores annotation without putting private state in URLs'
 
 test('readers can review and remove just the missing response before consent',async({page})=>{
   const update=await directory(page)
+  await contribute(page)
   await page.getByLabel('沃草 偏綠').check()
+  await page.getByRole('button',{name:'新聞與議題'}).click()
   await page.getByRole('button',{name:'標註媒體觀點，民視新聞網'}).click()
   await page.getByRole('button',{name:/^偏紅/}).click()
   await update('ftv')
@@ -129,8 +165,12 @@ test('approved charts survive a missing directory row without allowing new annot
   const update=await directory(page)
   await update('cna')
   await expect(page.locator('.dash-stats')).toContainText((ALL_MEDIA.length-1)+'家')
-  await expect(page.getByLabel('讀者觀察的媒體')).toHaveValue('cna')
-  await page.getByRole('button',{name:'完整分布'}).click()
+  const row=page.locator('.home-result-row').first()
+  await expect(row).toContainText('中央社')
+  await expect(row).toContainText('20 份')
+  await expect(row.locator('[data-choice=blue]')).toContainText('50.0%')
+  await expect(row.locator('[data-choice=red]')).toContainText('0.0%')
+  await page.getByRole('button',{name:'查看中央社的分布'}).click()
   const chart=page.getByRole('region',{name:'第一家分布'})
   await expect(chart).toContainText('回覆 20 份')
   await expect(chart).toContainText('暫停標註')
@@ -140,6 +180,7 @@ test('approved charts survive a missing directory row without allowing new annot
 
 test('sharing more than eight answers keeps opt-in select all and paginates cards',async({page})=>{
   await directory(page)
+  await contribute(page)
   const checks=page.locator('.home-stations').getByRole('checkbox',{name:/偏綠$/})
   await expect(checks).toHaveCount(8)
   for (const check of await checks.all()) await check.check()
@@ -157,6 +198,7 @@ test('sharing more than eight answers keeps opt-in select all and paginates card
 
 test('quick annotations show editorial scope in place',async({page})=>{
   await directory(page)
+  await contribute(page)
   await page.getByLabel('搜尋媒體或簡稱').fill('cna')
   const row=page.locator('.home-stations li').first()
   await row.getByText('收錄範圍').click()
@@ -166,16 +208,21 @@ test('quick annotations show editorial scope in place',async({page})=>{
 
 test('each history entry remembers its own outlet only in the current document',async({page})=>{
   await directory(page)
+  await page.getByRole('button',{name:'更多新聞'}).click()
   await page.getByRole('button',{name:'標註媒體觀點，民視新聞網'}).click()
   await expect(page.locator('main h1')).toHaveText('民視新聞網')
   expect(await page.evaluate(()=>JSON.stringify(history.state))).not.toContain('ftv')
   await page.getByRole('navigation',{name:'主選單'}).getByRole('button',{name:'即時看板'}).click()
+  await contribute(page)
   await page.getByLabel('搜尋媒體或簡稱').fill('cna')
   await page.locator('.home-stations .dash-name').first().click()
   await expect(page.locator('main h1')).toHaveText('中央社')
   await page.goBack()
+  await expect(page.locator('main h1')).toHaveText('貢獻媒體觀察')
+  await page.goBack()
   await page.goBack()
   await expect(page.locator('main h1')).toHaveText('民視新聞網')
+  await page.goForward()
   await page.goForward()
   await page.goForward()
   await expect(page.locator('main h1')).toHaveText('中央社')
