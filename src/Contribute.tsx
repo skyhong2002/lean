@@ -4,7 +4,7 @@ import { usePublic } from './community/usePublic'
 import { MediaMark } from './art/MediaMark'
 import { filterMedia } from './expressions/useMediaList'
 import { DirectoryStatus, useMedia } from './live'
-import { OPTIONS, summary, type Answers, type Choice, type Media } from './model'
+import { observationPeriod, OPTIONS, summary, type Answers, type Choice, type Media } from './model'
 import type { Page } from './Method'
 
 type ContributeProps = {
@@ -124,6 +124,7 @@ export function Contribute(props:ContributeProps) {
   const {answered,groups} = summary(media,answers)
   const n=answered.length
   const web=location.protocol!=='file:'
+  const closed=props.period!==observationPeriod()
   const {data,failed} = usePublic()
   return <main className="lean-home contribute">
     <div className="dash-title">
@@ -149,10 +150,11 @@ export function Contribute(props:ContributeProps) {
           </div>
         </section>
         <section className="dash-card contribute-note">
-          <h2>{!web ? '離線標註' : failed ? '暫時無法確認收件狀態' : !data ? '確認收件狀態中…'
+          <h2>{!web ? '離線標註' : closed ? '這份草稿已過收件期' : failed ? '暫時無法確認收件狀態' : !data ? '確認收件狀態中…'
             : data.active ? '今日開放自願提交' : '目前未開放提交'}</h2>
           <p>點媒體名稱可逐家查看選項說明。在清單或逐家標註時，回答只留在本頁，重新整理會清除草稿。</p>
-          {web && <p>在總覽核對、勾選同意並提交，才會納入統計。回答自收件日台灣零時起保存 90 天，可在同一瀏覽器撤回。分布經人工審核後才公開。</p>}
+          {web && (closed ? <p>仍可查看、分享或儲存這份回答。在總覽清除本輪回答可開始新一期，已儲存的紀錄會保留。</p>
+            : <p>在總覽核對、勾選同意並提交，才會納入統計。回答自收件日台灣零時起保存 90 天，可在同一瀏覽器撤回。分布經人工審核後才公開。</p>)}
           <button className="dash-link" onClick={()=>onExplore('home')}>回即時看板 <ArrowRight size={15}/></button>
         </section>
       </aside>

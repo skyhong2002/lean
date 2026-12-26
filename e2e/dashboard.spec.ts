@@ -170,8 +170,15 @@ test('approved charts survive a missing directory row without allowing new annot
   await expect(row).toContainText('20 份')
   await expect(row.locator('[data-choice=blue]')).toContainText('50.0%')
   await expect(row.locator('[data-choice=red]')).toContainText('0.0%')
+  let release!:()=>void
+  const gate=new Promise<void>(resolve=>{release=resolve})
+  await page.route('**/api/community?*',async route=>{await gate; await route.fallback()})
   await page.getByRole('button',{name:'查看中央社的分布'}).click()
   const chart=page.getByRole('region',{name:'第一家分布'})
+  try {
+    await expect(chart).toContainText('中央社')
+    await expect(chart.getByRole('button',{name:/標註/})).toHaveCount(0)
+  } finally { release() }
   await expect(chart).toContainText('回覆 20 份')
   await expect(chart).toContainText('暫停標註')
   await update('')
@@ -267,4 +274,52 @@ test('server waiting time is not deducted twice from fresh headlines',async({pag
   await expect(page.locator('.news-story')).toContainText('剛取得的報導')
   await expect(page.locator('.news-story')).toHaveCount(0)
   await expect(page.locator('.news-strip')).toContainText('有效的同題報導')
+})
+
+test('public history restores the requested outlet and never substitutes another after removal',async({page})=>{
+  const update=await directory(page)
+  await page.getByRole('button',{name:'查看沃草的分布'}).click()
+  const first=page.getByLabel('第一家媒體')
+  const id=await first.inputValue()
+  await expect(first.locator('option:checked')).toContainText('沃草')
+  await page.goBack()
+  await page.goForward()
+  await expect(page).toHaveURL(/#\/public$/)
+  await expect(first).toHaveValue(id)
+  await update(id)
+  const chart=page.getByRole('region',{name:'第一家分布'})
+  await expect(chart).toContainText('沃草目前沒有可顯示的分布')
+  await expect(chart.getByRole('button',{name:/標註/})).toHaveCount(0)
+  await update('')
+  await expect(first).toHaveValue(id)
+})
+
+const signedIn={user:{name:'讀者',id:'test',provider:'google',theme:'system',username:null},google:true,media:true}
+
+test('cross-tab sign-in resets the contribution route while preserving the draft',async({page})=>{
+  await directory(page)
+  await contribute(page)
+  await page.getByLabel('沃草 偏綠').check()
+  await page.route('**/api/me',route=>route.fulfill({json:signedIn}))
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('.local-notice')).toContainText('已在另一頁登入')
+  await expect(page).toHaveURL('/')
+  await contribute(page)
+  await expect(page.getByLabel('沃草 偏綠')).toBeChecked()
+})
+
+test('old saved drafts clearly show their submission period closed on the contribution page',async({page})=>{
+  const period=observationPeriod(new Date(Date.now()-86400000))
+  await page.route('**/api/me',route=>route.fulfill({json:{...signedIn,media:false}}))
+  await page.route('**/api/history',route=>route.fulfill({json:{
+    rows:[{id:'previous',createdAt:new Date().toISOString(),period,answers:{cna:['blue']}}],
+  }}))
+  await page.goto('/')
+  await page.getByRole('button',{name:'帳號，讀者'}).click()
+  await page.getByRole('button',{name:'作答紀錄'}).click()
+  await page.getByRole('button',{name:'載入作答'}).click()
+  await expect(page.locator('.opt-in')).toContainText('本期未開放')
+  await page.getByRole('button',{name:'貢獻',exact:true}).click()
+  await expect(page.locator('.contribute-note')).toContainText('這份草稿已過收件期')
+  await expect(page.getByLabel('中央社 偏藍')).toBeChecked()
 })

@@ -49,6 +49,7 @@ function App() {
   // Only a random entry key goes into browser history. The selected brand
   // lives with this draft and cannot be recovered after reload or sign-out.
   const ballotVisits = useRef(new Map<string,string>())
+  const publicVisits = useRef(new Map<string,string>())
   const [metrics, setMetrics] = useState(newMetrics)
   const directory = useDirectory(session?.media === true)
   const {media: MEDIA} = directory
@@ -66,7 +67,7 @@ function App() {
     function openRoute(event: PopStateEvent) {
       if (guide.visible || location.pathname.endsWith('/method/') || /^#(method|guide|login-error)/.test(location.hash)) return
       setMode(undefined)
-      setOutlet(undefined)
+      setOutlet(route()==='public' ? publicVisits.current.get(event.state?.visit) : undefined)
       const target = event.state?.page
       if (!location.hash && target==='ballot') {
         const id = ballotVisits.current.get(event.state.visit)
@@ -106,6 +107,11 @@ function App() {
     setMetrics(newMetrics())
   }
 
+  function returnHome() {
+    if (location.hash.startsWith('#/') || history.state?.page) history.replaceState(null,'',location.pathname)
+    setPage('home')
+  }
+
   function setUser(next: User | null, notify = true) {
     if (notify && sessionRef.current?.user?.id !== next?.id) channel.current?.postMessage('changed')
     generation.current++
@@ -115,9 +121,9 @@ function App() {
     setSession(updated)
     setLocked(false)
     if (!next) {
-      if (location.hash.startsWith('#/') || history.state?.page) history.replaceState(null,'',location.pathname)
+      publicVisits.current.clear()
       resetDraft()
-      setPage('home')
+      returnHome()
     }
     setNotice('')
     setOauthError(false)
@@ -138,7 +144,7 @@ function App() {
         if (sessionRef.current?.user && sessionRef.current.user.id !== value.user?.id) expire()
         else if (sessionRef.current && !sessionRef.current.user && value.user) {
           setNotice('這個瀏覽器已在另一頁登入，儲存前請確認帳號。')
-          setPage('home')
+          returnHome()
         }
         setLocked(false)
         bindAccount(value.user)
@@ -184,7 +190,7 @@ function App() {
     setMetrics(newMetrics())
   }
 
-  function navigate(to: Page) {
+  function navigate(to: Page, publicId?: string) {
     if (page === to) {
       if (guide.visible) guide.close()
       else window.scrollTo(0,0)
@@ -194,8 +200,9 @@ function App() {
     if (guide.visible) guide.close()
     const hash = destinations.some(id => id === to) && to !== 'home' ? '#/' + to : ''
     if (location.protocol !== 'file:' && to !== 'study') {
-      const state = to==='ballot' ? {page:to,visit:crypto.randomUUID()} : {page:to}
-      history.pushState(state,'',location.pathname + location.search + hash)
+      const visit = to==='ballot' || (to==='public' && publicId) ? crypto.randomUUID() : undefined
+      if (to==='public' && publicId && visit) publicVisits.current.set(visit,publicId)
+      history.pushState({page:to,visit},'',location.pathname + location.search + hash)
     }
     if (page === 'share') track('exitPreview')
     if (to === 'results' && report.answered.length) {
@@ -212,7 +219,7 @@ function App() {
   function explore(to: Page, detail?:string) {
     setMode(to==='studio' ? detail : undefined)
     setOutlet(to==='public' ? detail : undefined)
-    navigate(to)
+    navigate(to,detail)
   }
 
   function change(id:string, choice: Choice) {
