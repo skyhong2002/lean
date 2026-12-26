@@ -5,6 +5,7 @@ import { useMediaList } from './expressions/useMediaList'
 import { MediaMark } from './art/MediaMark'
 import { answerLabels, type Answers, type Media } from './model'
 import type { ShareEvent } from './metrics'
+import { roundHash } from './round'
 import { entryUrl, nativePayload, selectedRows } from './exportData'
 
 type Props = {
@@ -30,6 +31,7 @@ export function Share({ answers, media, period, onExit, onEvent }: Props) {
   const { items, index, count } = useMemo(() => cardPage(selected, preview), [selected, preview])
   const text = cardText(items, period)
   const url = entryUrl(window.location.href)
+  const invite = roundHash(media.filter(m => selection.has(m.id)).slice(index * CARD_SIZE, (index+1) * CARD_SIZE).map(m=>m.id))
   const hasNative = typeof navigator.share === 'function'
 
   useLayoutEffect(() => {
@@ -84,15 +86,15 @@ export function Share({ answers, media, period, onExit, onEvent }: Props) {
     setNotice('已請瀏覽器下載圖卡。')
   }
 
-  async function copy(kind: 'link' | 'text') {
+  async function copy(kind: 'link' | 'text' | 'invite') {
     const version = revision.current
-    const content = kind === 'link' ? url : text
+    const content = kind === 'invite' ? url + invite : kind === 'link' ? url : text
     setFallback('')
     try {
       await navigator.clipboard.writeText(content)
       if (revision.current !== version) return
       if (kind === 'text') onEvent('copiedTexts')
-      setNotice(kind === 'link' ? '已複製不含答案的活動連結。' : '已複製選取的結果。')
+      setNotice(kind === 'invite' ? '已複製同題連結，只含這張圖的媒體名單。' : kind === 'link' ? '已複製不含答案的活動連結。' : '已複製選取的結果。')
     } catch {
       if (revision.current !== version) return
       setFallback(content)
@@ -183,6 +185,10 @@ export function Share({ answers, media, period, onExit, onEvent }: Props) {
             <button className="btn" disabled={!text} onClick={() => copy('text')}><Copy size={17} /> 複製文字</button>
             {url && <button className="btn" onClick={() => copy('link')}><Link size={17} /> 複製活動連結</button>}
           </div>
+          {url && <div className="invite-round">
+            <div><strong>邀朋友看同一組媒體</strong><p>只傳這張圖的名單，不含你的回答。朋友依自己作答時的近 28 天來選。</p></div>
+            <button className="btn" disabled={!invite} onClick={()=>copy('invite')}><Link size={17}/>複製同題連結</button>
+          </div>}
           {url ? <p>活動連結會開啟首頁，不包含你的回答。{hasNative && '系統分享會附上連結，無法附圖時改用文字。'}</p>
             : <p>離線版只分享圖卡或文字，不會附上裝置內的檔案路徑。</p>}
           {['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&

@@ -72,3 +72,13 @@
   .home-results p { margin-inline: 12px; }
   .home-results .dash-pager { border-top: 0; }
 }
+
+.home-results .roster-only th:first-child { width:50% }
+.home-results .roster-only thead th:last-child { width:50% }
+.home-results .roster-only td { font-size:14px }
+@container (max-width: 615px) {
+  .home-results .roster-only .home-result-row { grid-template-columns:minmax(0,1fr) auto }
+  .home-results .roster-only .home-result-row th:first-child { grid-column:auto; width:auto }
+  .home-results .roster-only td small { display:inline; margin-right:6px }
+  .home-results .round-summary { padding-inline:12px; gap:2px }
+}

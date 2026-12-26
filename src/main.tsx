@@ -24,19 +24,23 @@ import './flow.css'
 import { useGuide, MethodPage, type Page } from './Method'
 import { SiteFooter } from './SiteFooter'
 
-// Only public destinations can be linked. A URL never contains answers or a selected outlet.
+import { readRound, roundHash } from './round'
+
+// Public invitations can name a set of outlets. Individual edits stay private.
 const destinations = ['home','contribute','public','insights','topics','studio'] as const
 function publicHash(page: Page) {
   return destinations.some(id => id === page) && page !== 'home' ? '#/' + page : ''
 }
 function route(): Page {
+  if (readRound(location.hash).length) return 'contribute'
   return destinations.find(id=>location.hash === '#/' + id) ?? 'home'
 }
 
 function App() {
   const [period,setPeriod] = useState(() => observationPeriod())
   const [page, setPage] = useState<Page>(route)
-  const guide = useGuide(publicHash(page))
+  const [round, setRound] = useState(() => readRound(location.hash))
+  const guide = useGuide(page === 'contribute' && round.length ? roundHash(round) : publicHash(page))
   const [mode, setMode] = useState<string>()
   const [outlet, setOutlet] = useState<string>()
   const [session,setSession] = useState<Session | null>(null)
@@ -49,7 +53,7 @@ function App() {
   const [notice,setNotice] = useState('')
   const [answers, setAnswers] = useState<Answers>({})
   const [activeId, setActiveId] = useState('')
-  // Only a random entry key goes into browser history. The selected brand
+  // History may retain the public roster and a random key. The selected brand
   // lives with this draft and cannot be recovered after reload or sign-out.
   const ballotVisits = useRef(new Map<string,string>())
   const publicVisits = useRef(new Map<string,string>())
@@ -57,10 +61,11 @@ function App() {
   const directory = useDirectory(session?.media === true)
   const {media: MEDIA} = directory
   const report = useMemo(() => summary(MEDIA, answers), [MEDIA,answers])
-  const index = activeId ? MEDIA.findIndex(item=>item.id===activeId) : 0
-  const current = MEDIA[index]
+  const ballotMedia = page === 'ballot' && round.length ? MEDIA.filter(m=>round.includes(m.id)) : MEDIA
+  const index = activeId ? ballotMedia.findIndex(item=>item.id===activeId) : 0
+  const current = ballotMedia[index]
   const missing = Object.keys(answers).filter(id=>!MEDIA.some(item=>item.id===id))
-  function setIndex(position: number) { setActiveId(MEDIA[position]?.id ?? '') }
+  function setIndex(position: number) { setActiveId(ballotMedia[position]?.id ?? '') }
   useEffect(()=>{
     if (page==='ballot' && current && !activeId) setActiveId(current.id)
     if (page==='ballot' && activeId && history.state?.visit) ballotVisits.current.set(history.state.visit,activeId)
@@ -75,6 +80,7 @@ function App() {
   useEffect(() => {
     function openRoute(event: PopStateEvent) {
       if ((guide.visible && !location.hash.startsWith('#/')) || location.pathname.endsWith('/method/') || /^#(method|guide|login-error)/.test(location.hash)) return
+      setRound(readRound(location.hash || event.state?.roster || ''))
       setMode(undefined)
       setOutlet(route()==='public' ? publicVisits.current.get(event.state?.visit) : undefined)
       const target = event.state?.page
@@ -118,6 +124,7 @@ function App() {
 
   function returnHome() {
     if (location.hash.startsWith('#/') || history.state?.page) history.replaceState(null,'',location.pathname)
+    setRound([])
     setPage('home')
   }
 
@@ -199,18 +206,19 @@ function App() {
     setMetrics(newMetrics())
   }
 
-  function navigate(to: Page) {
-    if (page === to) {
+  function navigate(to: Page, invite: string[] = to === 'results' || to === 'share' ? round : []) {
+    if (page === to && !(to === 'contribute' && round.length)) {
       if (guide.visible) guide.close()
       else window.scrollTo(0,0)
       return
     }
     if (import.meta.env.MODE === 'research' && page === 'study' && !window.confirm('離開後會清除研究練習和觀察筆記。你的媒體作答會保留。確定離開？')) return
     if (guide.visible) guide.close()
-    const hash = publicHash(to)
+    setRound(invite)
+    const hash = to === 'contribute' && invite.length ? roundHash(invite) : publicHash(to)
     if (location.protocol !== 'file:' && to !== 'study') {
       const visit = to==='ballot' ? crypto.randomUUID() : undefined
-      history.pushState({page:to,visit},'',location.pathname + location.search + hash)
+      history.pushState({page:to,visit,roster:invite.length ? roundHash(invite) : undefined},'',location.pathname + location.search + hash)
     }
     if (page === 'share') track('exitPreview')
     if (to === 'results' && report.answered.length) {
@@ -248,7 +256,7 @@ function App() {
 
   function edit(id: string) {
     setActiveId(id)
-    navigate('ballot')
+    navigate('ballot', round.includes(id) ? round : [])
   }
 
   function track(event: ShareEvent) {
@@ -282,8 +290,8 @@ function App() {
         {page === 'studio' && <Studio onMedia={edit} initial={mode}/>}
         {page === 'insights' && <Insights onMedia={edit} onPublic={id=>explore('public',id)}/>}
         {page === 'topics' && <Topics onMedia={edit}/>}
-        {page === 'home' && <Home onExplore={explore}/>}
-        {page === 'contribute' && <Contribute onExplore={explore} onChange={change} period={period} answers={answers} signedIn={!!user} online={!!session}
+        {page === 'home' && <Home onExplore={explore} onRound={ids => navigate('contribute', ids)}/>}
+        {page === 'contribute' && <Contribute key={round.join()} round={round} onExplore={explore} onChange={change} period={period} answers={answers} signedIn={!!user} online={!!session}
           onStart={() => edit(report.pending[0]?.id ?? MEDIA[0].id)}
           onMedia={edit} onResults={results} onAccount={() => navigate('login')}
           onHistory={() => navigate('history')} />}
@@ -296,16 +304,16 @@ function App() {
         </main>}
         {!!MEDIA.length && page === 'ballot' && !current && <main className="flow">
           <h1>目前這家媒體暫時無法載入</h1><p>先前的選擇仍留在本頁，請稍後再試或改選另一家。</p>
-          <button className="btn" onClick={()=>navigate('contribute')}>選擇其他媒體</button>
+          <button className="btn" onClick={()=>navigate('contribute',round)}>選擇其他媒體</button>
         </main>}
-        {current && page === 'ballot' && <Ballot onPublic={()=>explore('public',current.id)} media={MEDIA} period={period} index={index}
+        {current && page === 'ballot' && <Ballot onPublic={()=>explore('public',current.id)} media={ballotMedia} period={period} index={index}
           answers={answers} onIndex={setIndex} onToggle={choice=>change(current.id,choice)} onReset={() => clearOne(current.id)}
-          onNext={() => index === MEDIA.length - 1 ? results() : setIndex(index + 1)}
+          onNext={() => index === ballotMedia.length - 1 ? results() : setIndex(index + 1)}
           onResults={results} />}
         {!!MEDIA.length && page === 'results' && <Results canReset={metrics.startedAt !== null || Object.keys(answers).length > 0}
           save={session && !missing.length && Object.keys(answers).length > 0 &&
             <Save key={JSON.stringify([user?.id,period,answers])} user={user} period={period} answers={answers}
-              onLogin={() => navigate('login')} onHistory={() => navigate('history')} />} report={report} period={period} onEdit={edit}
+              onLogin={() => navigate('login')} onHistory={() => navigate('history')} />} report={report} round={round} period={period} onEdit={edit}
           onClear={clearOne} onClearAll={clearAll} onShare={() => navigate('share')}
           community={location.protocol !== 'file:' && <Community key={period} media={MEDIA} period={period} answers={answers}/>} />}
         {!!MEDIA.length && page === 'share' && <Share media={report.answered} period={period}
