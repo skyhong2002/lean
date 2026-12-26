@@ -1,0 +1,30 @@
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+/secrets/
+
+# Participant data, research notes and local exports
+/private/
+/data/
+/exports/
+/backups/
+*.sqlite*
+*.db
+*.log
+
+# Publish documentation only after an explicit review.
+/docs/*
+!/docs/roadmap.md
+!/docs/methodology.md
+!/docs/data-sources.md
+!/docs/privacy.md
+
+# Local tooling
+.DS_Store
+.idea/
+.vscode/
