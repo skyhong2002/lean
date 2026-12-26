@@ -1,0 +1,233 @@
+import { StrictMode, useEffect, useMemo, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import './base.css'
+import { Ballot, Header } from './Ballot'
+import { Directory, DirectoryStatus, useDirectory } from './live'
+import { observationPeriod, setAnswer, summary, toggleChoice, type Answers, type Choice } from './model'
+import { newMetrics, recordCompletion, recordShare, type ShareEvent } from './metrics'
+import { Results } from './Results'
+import { Share } from './Share'
+import { Study } from './Study'
+import { Home } from './Home'
+import { Account } from './Account'
+import { Save } from './Save'
+import { api, bindAccount, type Session, type Saved, type User } from './api'
+
+import './flow.css'
+import { useGuide, MethodPage, type Page } from './Method'
+import { SiteFooter } from './SiteFooter'
+
+function App() {
+  const guide = useGuide()
+  const [period,setPeriod] = useState(() => observationPeriod())
+  const [page, setPage] = useState<Page>('home')
+  const [session,setSession] = useState<Session | null>(null)
+  const [oauthError,setOauthError] = useState(false)
+  const user = session?.user ?? null
+  const sessionRef = useRef<Session | null>(null)
+  const generation = useRef(0)
+  const channel = useRef<BroadcastChannel | null>(null)
+  const [locked,setLocked] = useState(false)
+  const [notice,setNotice] = useState('')
+  const [answers, setAnswers] = useState<Answers>({})
+  const [index, setIndex] = useState(0)
+  const [metrics, setMetrics] = useState(newMetrics)
+  const directory = useDirectory(session?.media === true)
+  const {media: MEDIA} = directory
+  const report = useMemo(() => summary(MEDIA, answers), [MEDIA,answers])
+  const current = MEDIA[index]
+  const focusTarget = useRef<HTMLDivElement>(null)
+  const lastPage = useRef(page)
+
+  useEffect(() => {
+    if (page === lastPage.current) return
+    lastPage.current = page
+    window.scrollTo(0, 0)
+    focusTarget.current?.focus({ preventScroll: true })
+  }, [page])
+
+  useEffect(() => {
+    // Back/forward cache can restore an entire JS heap, including private choices.
+    function onRestore(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', onRestore)
+    return () => window.removeEventListener('pageshow', onRestore)
+  }, [])
+
+  function resetDraft() {
+    setAnswers({})
+    setIndex(0)
+    setPeriod(observationPeriod())
+    setMetrics(newMetrics())
+  }
+
+  function setUser(next: User | null, notify = true) {
+    if (notify && sessionRef.current?.user?.id !== next?.id) channel.current?.postMessage('changed')
+    generation.current++
+    const updated = { ...sessionRef.current!, user: next }
+    bindAccount(next)
+    sessionRef.current = updated
+    setSession(updated)
+    setLocked(false)
+    if (!next) {
+      resetDraft()
+      setPage('home')
+    }
+    setNotice('')
+    setOauthError(false)
+  }
+
+  useEffect(() => {
+    if (location.protocol === 'file:') return
+    let active = true
+    function expire() {
+      setUser(null,false)
+      setNotice('登入狀態已改變，已清除本頁內容。請重新登入。')
+    }
+    async function check() {
+      const current = ++generation.current
+      try {
+        const value = await api<Session>('/api/me')
+        if (!active || generation.current !== current || typeof value.google !== 'boolean') return
+        if (sessionRef.current?.user && sessionRef.current.user.id !== value.user?.id) expire()
+        else if (sessionRef.current && !sessionRef.current.user && value.user) {
+          setNotice('這個瀏覽器已在另一頁登入，儲存前請確認帳號。')
+          setPage('home')
+        }
+        setLocked(false)
+        bindAccount(value.user)
+        sessionRef.current = value
+        setSession(value)
+        if (location.hash === '#login-error') {
+          history.replaceState(null,'',location.pathname)
+          setOauthError(true)
+          setPage('login')
+        }
+      } catch {
+        if (active && generation.current === current && sessionRef.current?.user) setLocked(true)
+      }
+    }
+    function refresh() { if (!document.hidden) void check() }
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel.current = new BroadcastChannel('lean-session')
+      channel.current.onmessage = () => {
+        if (sessionRef.current?.user) expire()
+        void check()
+      }
+    }
+    void check()
+    window.addEventListener('focus',refresh)
+    document.addEventListener('visibilitychange',refresh)
+    window.addEventListener('lean-session-ended',expire)
+    return () => {
+      active = false
+      channel.current?.close()
+      channel.current = null
+      window.removeEventListener('focus',refresh)
+      document.removeEventListener('visibilitychange',refresh)
+      window.removeEventListener('lean-session-ended',expire)
+    }
+  },[])
+
+  function restore(row: Saved) {
+    setPeriod(row.period)
+    setAnswers(row.answers)
+    setIndex(Math.max(0,MEDIA.findIndex(item => !row.answers[item.id])))
+    setMetrics(newMetrics())
+    setPage('results')
+  }
+
+  function navigate(to: Page) {
+    if (page === to) {
+      if (guide.visible) guide.close()
+      else window.scrollTo(0,0)
+      return
+    }
+    if (import.meta.env.MODE === 'research' && page === 'study' && !window.confirm('離開後會清除研究練習和觀察筆記。你的媒體作答會保留。確定離開？')) return
+    if (guide.visible) guide.close()
+    if (location.hash === '#method') history.replaceState(null,'',location.pathname + location.search)
+    if (page === 'share') track('exitPreview')
+    if (to === 'results' && report.answered.length) {
+      setMetrics(prev => ({ ...prev, eligible: true }))
+    }
+    if (to === 'results' && MEDIA.length && report.pending.length === 0) {
+      const now = performance.now()
+      const unfamiliar = report.answered.filter(m => answers[m.id]?.includes('unfamiliar')).length
+      setMetrics(prev => recordCompletion(prev, now, report.skipped.length, unfamiliar, MEDIA.length))
+    }
+    setPage(to)
+  }
+
+  function change(choice: Choice) {
+    const now = performance.now()
+    setMetrics(prev => prev.startedAt === null ? { ...prev, startedAt: now } : prev)
+    setAnswers(prev => setAnswer(prev, current.id, toggleChoice(prev[current.id], choice)))
+  }
+
+  function clearOne(id: string) {
+    setAnswers(prev => setAnswer(prev, id, []))
+  }
+
+  function clearAll() {
+    if (!window.confirm('要清除這一輪的全部回答嗎？清除後無法復原。')) return
+    resetDraft()
+    setPage('ballot')
+  }
+
+  function edit(id: string) {
+    setIndex(MEDIA.findIndex(m => m.id === id))
+    navigate('ballot')
+  }
+
+  function track(event: ShareEvent) {
+    setMetrics(prev => recordShare(prev, event))
+  }
+
+  if (locked) return <main className="flow">
+    <h1>無法確認登入狀態</h1>
+    <p>已暫時隱藏私人內容。請檢查網路後重試。</p>
+    <button type="button" className="btn" onClick={() => window.dispatchEvent(new Event('focus'))}>重新確認</button>
+  </main>
+  const results = () => navigate('results')
+  return (
+    <Directory.Provider value={directory}>
+      <Header page={page} guide={guide} user={user} online={!!session}
+        onAccount={navigate} onSignOut={() => setUser(null)} onHome={() => navigate('home')} answered={Object.keys(answers).length} total={MEDIA.length}
+        onBallot={() => navigate('ballot')} onResults={results} onStudy={() => navigate('study')} />
+      <div hidden={guide.visible} ref={focusTarget} tabIndex={-1} className="page-content">
+        {notice && <p className="local-notice" role="alert">{notice}</p>}
+        {page === 'home' && <Home period={period} answers={answers} signedIn={!!user} online={!!session}
+          onStart={() => edit(report.pending[0]?.id ?? MEDIA[0].id)}
+          onMedia={i => edit(MEDIA[i].id)} onResults={results} onAccount={() => navigate('login')}
+          onHistory={() => navigate('history')} guide={guide} />}
+        {session && (page === 'login' || page === 'settings' || page === 'history') &&
+          <Account screen={page} user={user} google={session.google} onUser={setUser} onRestore={restore}
+            onNavigate={navigate} hasDraft={Object.keys(answers).length > 0} oauthError={oauthError} />}
+        {!MEDIA.length && ['ballot','results','share'].includes(page) && <main className="flow"><DirectoryStatus /></main>}
+        {!!MEDIA.length && page === 'ballot' && <Ballot media={MEDIA} period={period} index={index}
+          answers={answers} onIndex={setIndex} onToggle={change} onReset={() => clearOne(current.id)}
+          onNext={() => index === MEDIA.length - 1 ? results() : setIndex(index + 1)}
+          onResults={results} />}
+        {!!MEDIA.length && page === 'results' && <Results canReset={metrics.startedAt !== null || Object.keys(answers).length > 0}
+          save={session && Object.keys(answers).length > 0 &&
+            <Save key={JSON.stringify([user?.id,period,answers])} user={user} period={period} answers={answers}
+              onLogin={() => navigate('login')} onHistory={() => navigate('history')} />} report={report} period={period} onEdit={edit}
+          onClear={clearOne} onClearAll={clearAll} onShare={() => navigate('share')} />}
+        {!!MEDIA.length && page === 'share' && <Share media={report.answered} period={period}
+          answers={answers} onExit={results} onEvent={track} />}
+        {import.meta.env.MODE === 'research' && page === 'study' && <Study onExit={() => navigate('ballot')} metrics={metrics} />}
+      </div>
+      {guide.visible && <MethodPage guide={guide} page={page} />}
+      <SiteFooter guide={guide} page={page} onHome={() => navigate('home')} />
+    </Directory.Provider>
+  )
+}
+
+if (location.protocol !== 'file:') {
+  for (const [rel,href] of [['manifest','/manifest.webmanifest'],['apple-touch-icon','/pwa/icon-192.png']]) {
+    document.head.append(Object.assign(document.createElement('link'), {rel,href}))
+  }
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

@@ -28,3 +28,10 @@
 .DS_Store
 .idea/
 .vscode/
+
+# Build and browser-test artifacts
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/

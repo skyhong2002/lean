@@ -1,0 +1,98 @@
+import { createHash } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { MEDIA } from '../src/catalog.ts'
+
+type Entry = { media: string; title: string; icon: string }
+type Stats = {
+  generatedAt: string
+  totals: { last24h: number; publishingMedia24h: number }
+  media: Entry[]
+}
+
+// Only expose the public fields needed by Lean. In particular, never forward
+// political classifications, user headers, or arbitrary URLs.
+export function directory(source: Stats, now = Date.now()) {
+  if (typeof source.generatedAt !== 'string') throw Error('Invalid timestamp')
+  const age = now - Date.parse(source.generatedAt)
+  const { last24h, publishingMedia24h } = source.totals
+  if (!Number.isFinite(age) || age > 300_000 || age < -30_000 ||
+    ![last24h,publishingMedia24h].every(n => Number.isSafeInteger(n) && n >= 0)) throw Error('Invalid media statistics')
+  const media = MEDIA.map(({id}) => {
+    const rows = source.media.filter(row => row.media === id)
+    const row = rows[0]
+    if (rows.length !== 1 || typeof row.title !== 'string' || !row.title.trim() || row.title.length > 60) throw Error('Incomplete directory')
+    const path = 'https://tag.observe.tw/favicons/' + id + '.png?v='
+    const version = typeof row.icon === 'string' && row.icon.startsWith(path) ? row.icon.slice(path.length) : ''
+    return { id, name: row.title.trim(), version: /^[0-9a-f]{12}$/.test(version) ? version : null }
+  })
+  return {generatedAt:source.generatedAt, last24h, publishingMedia24h, media}
+}
+
+export function loadDirectory(origin: string) {
+  let pending: Promise<ReturnType<typeof directory>> | undefined
+  let expires = 0
+  async function read(signal: AbortSignal): Promise<Stats> {
+    const res = await fetch(new URL('/api/v1/media-stats',origin), {signal, redirect: 'error'})
+    if (!res.ok) throw Error('Media source unavailable')
+    return res.json()
+  }
+  async function load() {
+    const signal = AbortSignal.timeout(5000)
+    let stats = await read(signal)
+    // The first read after an idle period triggers a background refresh at tag.
+    if (Date.now() - Date.parse(stats.generatedAt) >= 300_000) {
+      await delay(1400)
+      stats = await read(signal)
+    }
+    return directory(stats)
+  }
+  return () => {
+    if (!pending || Date.now() >= expires) {
+      expires = Date.now() + 5000
+      pending = load()
+    }
+    return pending
+  }
+}
+
+const icons = new Map<string, { data: Buffer; version: string }>()
+const inflight = new Map<string, Promise<Buffer | undefined>>()
+
+export async function mediaImage(id: string, origin: string, version: string | null) {
+  if (!MEDIA.some(m => m.id === id) || (version !== null && !/^[0-9a-f]{12}$/.test(version))) return
+  const key = origin + '/' + id
+  const cached = icons.get(key)
+  if (cached && version === cached.version) return cached.data
+  let job = inflight.get(key)
+  if (!job) {
+    job = fetchImage(id, origin).finally(() => inflight.delete(key))
+    inflight.set(key, job)
+  }
+  const data = await job
+  if (!data) return
+  const actual = createHash('sha256').update(data).digest('hex').slice(0,12)
+  if (version && actual !== version) return
+  icons.set(key, { data, version: actual })
+  return data
+}
+
+async function fetchImage(id: string, origin: string) {
+  try {
+    const res = await fetch(new URL('/favicons/' + id + '.png', origin), {
+      signal: AbortSignal.timeout(3500), redirect: 'error',
+    })
+    if (!res.ok || res.headers.get('content-type')?.split(';')[0] !== 'image/png' || !res.body) return
+    const chunks: Uint8Array[] = []
+    let size = 0
+    const reader = res.body.getReader()
+    while (true) {
+      const {done, value: piece} = await reader.read()
+      if (done) break
+      size += piece.length
+      if (size > 262144) { await reader.cancel(); return }
+      chunks.push(piece)
+    }
+    const data = Buffer.concat(chunks)
+    if (data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return data
+  } catch { return }
+}

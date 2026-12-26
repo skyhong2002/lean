@@ -1,0 +1,238 @@
+.ballot {
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 24px var(--gutter) 40px;
+}
+.ballot p, .ballot h1, .ballot h2, .ballot h3, .ballot ol { margin: 0; }
+.ballot button { -webkit-tap-highlight-color: transparent; }
+
+.ballot-heading { margin-bottom: 10px; font-size: 16px; font-weight: 600; line-height: 24px; }
+.ballot .ballot-heading { margin-bottom: 10px; }
+.ballot-heading::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 1px;
+  background: var(--brand);
+  vertical-align: -1px;
+}
+.ballot-heading small { margin-left: 6px; color: var(--muted); font-size: 13px; font-weight: 400; }
+
+/* 方向色塊：清單與選項共用，永遠搭配文字 */
+.ballot-swatch, .ballot-option { --tone: var(--blue); }
+.ballot [data-choice="green"] { --tone: var(--green); }
+.ballot [data-choice="white"] { --tone: var(--white); }
+.ballot [data-choice="red"] { --tone: var(--red); }
+.ballot-swatch { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--tone); }
+.ballot-swatch[data-choice="white"] { box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+/* 媒體清單 */
+.ballot-side { position: sticky; top: calc(var(--header-height) + 24px); }
+.ballot-list { padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); list-style: none; }
+.ballot-list li + li { border-top: 1px solid var(--line-soft); }
+.ballot-station {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.ballot-station:hover { background: var(--subtle); }
+.ballot-station:focus-visible { outline-offset: -3px; }
+.ballot-station .media-mark { --mark-size: 30px; }
+.ballot-station-text { flex: 1; min-width: 0; line-height: 1.45; }
+.ballot-station-name { display: block; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.ballot-station-status { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+.ballot-station-mark { display: flex; flex: none; width: 16px; color: var(--accent); }
+.ballot-station[aria-current] { background: var(--accent-soft); }
+.ballot-station[aria-current] .ballot-station-name { color: var(--accent-strong); font-weight: 600; }
+.ballot-overview { width: 100%; margin-top: 12px; }
+
+/* 當前媒體 */
+.ballot-sheet { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.ballot-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.ballot-head-text { min-width: 0; }
+.ballot-head h1 .media-mark { --mark-size: 42px; }
+.ballot-head h1 { display: flex; align-items: center; gap: 10px; font-size: 30px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.ballot-head h1:focus { outline: none; }
+.ballot-head p { color: var(--muted); font-size: 13px; line-height: 1.6; text-wrap: pretty; }
+.ballot-head h1 + p { margin-top: 2px; }
+.ballot-head a { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; font-size: 13px; }
+.ballot-head .radio { flex: none; }
+.radio-needle { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+.ballot-body { display: grid; gap: 22px; padding: 20px; }
+.ballot-period { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ballot-question h2 { margin-top: 2px; font-size: 22px; font-weight: 600; line-height: 1.5; text-wrap: pretty; }
+
+/* 選項：兩組都是四欄細線表格，上下對齊 */
+.ballot-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--line);
+}
+.ballot-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 80px;
+  padding: 14px 12px;
+  border: 0;
+  background: var(--surface);
+  text-align: left;
+  scroll-margin-block: 72px 140px;
+}
+.ballot-option-label { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.ballot-option .ballot-swatch { width: 14px; height: 14px; border-radius: 3px; }
+.ballot-option-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: transparent;
+}
+.ballot-option:has(.ballot-swatch) .ballot-option-mark { border-radius: 4px; }
+.ballot-option-description { grid-column: 1 / -1; color: var(--muted); font-size: 13px; line-height: 1.5; text-wrap: pretty; }
+.ballot-option:active { background: var(--subtle); }
+.ballot-option:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
+
+.ballot-option[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); box-shadow: inset 0 0 0 1px var(--accent); }
+.ballot-option[aria-pressed="true"]:first-child { border-radius: 11px 0 0 11px; }
+.ballot-option[aria-pressed="true"]:last-child { border-radius: 0 11px 11px 0; }
+.ballot-option[aria-pressed="true"] .ballot-option-mark { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); }
+.ballot-option[aria-pressed="true"] .ballot-option-description { color: inherit; }
+
+/* 選中的方向整格填色 */
+.ballot-option[aria-pressed="true"]:has(.ballot-swatch) { background: var(--tone); color: #fff; box-shadow: none; }
+.ballot-option[aria-pressed="true"] .ballot-swatch { display: none; }
+.ballot-option[aria-pressed="true"]:has(.ballot-swatch) .ballot-option-mark { border-color: #fff; background: #fff; color: #171717; }
+.ballot-option[data-choice="white"][aria-pressed="true"]:has(.ballot-swatch) { color: #171717; box-shadow: inset 0 0 0 2px #171717; }
+.ballot-option[data-choice="white"][aria-pressed="true"]:has(.ballot-swatch) .ballot-option-mark { border-color: #171717; background: #171717; color: #fff; }
+
+@media (hover: hover) {
+  .ballot-option[aria-pressed="false"]:hover { background: var(--subtle); }
+}
+
+.ballot-privacy { display: flex; gap: 6px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.ballot-privacy svg { flex: none; margin-top: 2px; }
+
+/* 動作列固定在視窗底部，答完不用再找下一步 */
+.ballot-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 11px 11px;
+  background: var(--surface);
+}
+.ballot-status { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; font-size: 14px; }
+.ballot-status p { font-weight: 500; }
+.ballot-status [data-alert] { padding: 4px 10px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.ballot-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.ballot-reset:hover { color: var(--ink); }
+.ballot-actions .btn { flex: none; }
+.ballot-actions .btn-primary { min-width: 120px; }
+
+@media (max-width: 1080px) {
+  .ballot { grid-template-columns: 208px minmax(0, 1fr); gap: 16px; }
+  .ballot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ballot-option { min-height: 72px; }
+  .ballot-option[aria-pressed="true"]:nth-child(1) { border-radius: 11px 0 0; }
+  .ballot-option[aria-pressed="true"]:nth-child(2) { border-radius: 0 11px 0 0; }
+  .ballot-option[aria-pressed="true"]:nth-child(3) { border-radius: 0 0 0 11px; }
+  .ballot-option[aria-pressed="true"]:nth-child(4) { border-radius: 0 0 11px; }
+}
+
+/* 手機：清單收成一列八格，不必橫向捲動 */
+@media (max-width: 780px) {
+  .ballot { display: block; padding-block: 12px 0; }
+  .ballot-side { position: static; }
+  .ballot-side .ballot-heading, .ballot-overview { display: none; }
+  .ballot-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: var(--radius); }
+  .ballot-list li + li { border-top: 0; border-left: 1px solid var(--line-soft); }
+  .ballot-station { position: relative; flex-direction: column; justify-content: center; gap: 0; min-height: 44px; padding: 4px 0; }
+  .ballot-station .media-mark { --mark-size: 30px; }
+  .ballot-station .media-mark:has(img) {
+    --mark-size: 24px;
+    width: 100%;
+    height: auto;
+    background: none;
+    box-shadow: none;
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .ballot-station .media-mark img { height: var(--mark-size); width: var(--mark-size); }
+  .ballot-station .media-mark:has(img)::after { content: attr(data-short); }
+  .ballot-station[aria-current] { box-shadow: inset 0 -3px var(--accent); }
+  .ballot-station-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ballot-station-mark { align-items: center; justify-content: center; width: 100%; height: 14px; }
+  .ballot-station-mark svg { width: 13px; }
+  .ballot-station-mark:empty::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--line-strong); }
+
+  .ballot-sheet { border: 0; border-radius: 0; background: none; }
+  .ballot-head { gap: 12px; padding: 12px 0; }
+  .ballot-head h1 .media-mark { --mark-size: 32px; }
+  .ballot-head h1 { gap: 7px; font-size: 24px; }
+  .ballot-head .radio { width: 68px; height: 56px; }
+  .ballot-body { gap: 16px; padding: 14px 0; }
+  .ballot-question h2 { font-size: 18px; }
+  .ballot .ballot-heading { margin-bottom: 8px; font-size: 15px; }
+  .ballot-heading small { font-size: 12px; }
+  .ballot-option { gap: 2px 6px; min-height: 66px; padding: 9px 10px; }
+  .ballot-option-label { gap: 6px; font-size: 15px; }
+  .ballot-option-description { font-size: 12px; }
+  .ballot-privacy { font-size: 12px; }
+  .ballot-actions {
+    flex-wrap: wrap;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 6px var(--gutter) max(10px, env(safe-area-inset-bottom));
+    border-radius: 0;
+    background: var(--paper);
+  }
+  .ballot-status { flex-basis: 100%; justify-content: space-between; min-height: 32px; }
+  .ballot-actions .btn { flex: 1; }
+}
+@media (max-height: 680px) {
+  .ballot-side { position: static; }
+}
+/* 矮視窗（手機橫放、放大文字）不讓動作列佔住畫面 */
+@media (max-height: 480px) {
+  .ballot-actions, .ballot-side { position: static; }
+}
+@media (forced-colors: active) {
+  .ballot-swatch { forced-color-adjust: none; }
+  .ballot-option[aria-pressed="true"], .ballot-station[aria-current] { outline: 3px solid Highlight; outline-offset: -3px; }
+}

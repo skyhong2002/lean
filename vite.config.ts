@@ -1,0 +1,59 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { MEDIA } from './src/catalog.ts'
+import { defineConfig } from 'vite'
+import { viteSingleFile } from 'vite-plugin-singlefile'
+import react from '@vitejs/plugin-react'
+
+// Only an explicit local build may read third-party images. Do not put
+// private artwork in public/ or import it into the default module graph.
+function localIcons() {
+  const icons: Record<string, string> = {}
+  for (const { id } of MEDIA) {
+    const path = 'private/media-icons/' + id + '.png'
+    if (!existsSync(path)) continue
+    const data = readFileSync(path)
+    if (data.length < 8 || data.length > 256 * 1024 || data.readUint32BE(0) !== 0x89504e47 || data.readUint32BE(4) !== 0x0d0a1a0a) {
+      throw new Error('請確認媒體圖示為 256 KiB 以內的 PNG，檔案為 ' + path)
+    }
+    icons[id] = 'data:image/png;base64,' + data.toString('base64')
+  }
+  if (!Object.keys(icons).length) throw new Error('缺少本機媒體圖示，請使用 npm run build。')
+  return icons
+}
+
+export default defineConfig(({ command, mode }) => {
+  const withIcons = command === 'build' && mode === 'with-icons'
+  return {
+    define: { __LEAN_ICONS__: JSON.stringify(withIcons ? localIcons() : {}) },
+    build: { outDir: withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist' },
+    plugins: [
+      react(),
+      viteSingleFile({ useRecommendedBuildConfig: false }),
+      {
+        name: 'lean-offline-licenses',
+        apply: 'build',
+        transformIndexHtml() {
+          // Keep notices in each standalone file, including the local preview.
+          const notices = ['LICENSE', ...['react', 'react-dom', 'scheduler', 'lucide-react']
+            .map(name => 'node_modules/' + name + '/LICENSE')]
+            .map(path => path + '\n' + readFileSync(path, 'utf8')).join('\n')
+          const rights = withIcons ? '\n本機試用版。媒體識別圖權利屬各權利人，不適用 Lean 的 MIT 授權。請勿散布此試用檔。' : ''
+          return [
+            { tag: 'template', injectTo: 'body', attrs: { id: 'licenses' }, children: (notices + rights).replaceAll('&', '&amp;').replaceAll('<', '&lt;') },
+            ...(withIcons ? [{
+              tag: 'p', injectTo: 'body-prepend' as const, attrs: { class: 'local-notice' },
+              children: '本機試用版含媒體圖示，請勿轉傳此檔。個人圖卡可分享。',
+            }] : []),
+          ]
+        },
+      },
+    ],
+    server: {
+      host: '127.0.0.1',
+      strictPort: true,
+      proxy: { '^/(api|auth|media)/': 'http://127.0.0.1:8787' },
+      // The development checkout can contain unpublished research notes.
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem,key,p12,pfx}', '**/.git/**', '**/docs/**', '**/assets/icon.svg', '**/private/**', '**/server/**', '**/data/**', '**/exports/**', '**/backups/**', '**/secrets/**'] },
+    },
+  }
+})

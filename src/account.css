@@ -1,0 +1,69 @@
+.account {
+  --danger: light-dark(#b91c1c, #fca5a5);
+  max-width: 860px;
+}
+.account-login { max-width: 488px; }
+.account-settings { max-width: 640px; }
+.account-panel { padding: clamp(16px, 3vw, 24px); }
+.account-form, .account-field, .account-alternative { display: grid; gap: 18px; }
+.account-field, .account-alternative { gap: 6px; }
+.account-field label { font-weight: 600; font-size: .95rem; }
+.account-field input, .account-field select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.account small { display: block; font-size: .86rem; }
+.account .account-alert { color: var(--danger); font-weight: 600; }
+.account > .account-alert { margin-top: 12px; }
+.account-switch {
+  display: flex;
+  padding: 4px;
+  background: var(--subtle);
+  border-radius: var(--radius);
+  margin-bottom: 20px;
+}
+.account-switch button {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.account-switch [aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px #0002;
+}
+.account > .flow-link { margin-top: 12px; }
+.account-alternative, .account-danger {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 16px;
+}
+.account-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.account-settings > .account-row { margin: 20px 0; }
+.account-settings p { font-size: .94rem; }
+.account summary { cursor: pointer; font-weight: 600; padding-block: 8px; min-height: 42px; }
+.account-danger summary, .btn.account-remove { color: var(--danger); }
+.account-danger form { margin-top: 10px; }
+.account-danger button { justify-self: start; }
+.account .account-records { list-style: none; padding: 0; display: grid; gap: 14px; margin-top: 10px; }
+.account-records h2 { margin: 4px 0; font-variant-numeric: tabular-nums; }
+.account-records details { border-top: 1px solid var(--line-soft); margin-top: 12px; padding-top: 6px; }
+.account-records summary { font-size: .94rem; color: var(--accent-strong); }
+.account-records dl { margin: 0; }
+.account-records dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-block: 6px; }
+.account-records dd { margin: 0; color: var(--muted); }
+@media (max-width: 480px) {
+  .account .flow-heading { gap: 12px; margin-bottom: 16px; }
+  .account .account-panel { padding: 16px; }
+  .account-switch button { min-height: 44px; }
+}
