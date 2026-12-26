@@ -32,6 +32,12 @@ it('never promotes a scheduled, unapproved or withdrawn topic, or its rejected q
   expect(publish({...input,topics:[{...row,evidence:[invalid]}]},2).topics).toEqual([])
   const mixed = {...row,evidence:[invalid,...row.evidence]}
   expect(publish({...input,topics:[mixed]},2).topics[0].evidence).toEqual(row.evidence)
+  // A private draft may have no evidence yet. It must not break the live listing.
+  const draft = JSON.parse(JSON.stringify({approved:false,poll:{...row.poll,id:'draft'}}))
+  const listing = publish({...input,topics:[draft,row]},2)
+  expect(listing.topics.map(topic=>topic.poll.id)).toEqual(['one'])
+  draft.approved = true
+  expect(publish({...input,topics:[draft,row]},2)).toEqual(listing)
   row.approved=false
   expect(publish(input,2).topics).toHaveLength(0)
   expect(publish({...input,topics:[{...row,approved:true,poll:{...row.poll,status:'withdrawn'}}]},2).topics).toHaveLength(0)
