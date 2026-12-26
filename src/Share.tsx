@@ -139,9 +139,8 @@ export function Share({ answers, media, period, onExit, onEvent }: Props) {
           <div className="pick-head"><h2>已選 {selected.length} / {media.length} 家</h2>
             {visible.length > 0 && visible.length < media.length && visible.some(m => !selection.has(m.id)) &&
               <button className="flow-link" onClick={() => include(visible)}>選取本頁</button>}
-            {selected.length === media.length || visible.length < media.length
-              ? <button className="flow-link" disabled={!selected.length} onClick={() => select(new Set(), 0)}>全部取消</button>
-              : <button className="flow-link" onClick={() => include(media)}>全部選取</button>}
+            <button className="flow-link" disabled={selected.length === media.length} onClick={() => include(media)}>全部選取</button>
+            <button className="flow-link" disabled={!selected.length} onClick={() => select(new Set(), 0)}>全部取消</button>
           </div>
           {media.length > CARD_SIZE && <p className="pick-hint">每張最多 {CARD_SIZE} 家，超過會自動分張。搜尋或換頁會保留勾選。</p>}
           {controls}

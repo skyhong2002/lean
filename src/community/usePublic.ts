@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
-import { observationPeriod } from '../model'
-import { VERSION, type Snapshot, type WindowInfo } from './types'
+import { ALL_MEDIA } from '../catalog'
+import { observationPeriod, type Media } from '../model'
+import { VERSION, type Report, type Snapshot, type WindowInfo } from './types'
+
+// Historical reports can outlive a directory entry. Only use this list for display.
+export function reportMedia(live: readonly Media[], reports: Report[]) {
+  return [...live, ...ALL_MEDIA.filter(item => reports.some(r => r.id === item.id && r.total > 0)
+    && !live.some(m => m.id === item.id))]
+}
 
 type PublicData = Pick<Snapshot, 'active' | 'windows' | 'paused' | 'reports'> & { selected?: WindowInfo }
 

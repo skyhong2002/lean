@@ -8,7 +8,8 @@ import { createRoot } from 'react-dom/client'
 import './base.css'
 import { Ballot, Header } from './Ballot'
 import { Directory, DirectoryStatus, useDirectory } from './live'
-import { observationPeriod, setAnswer, summary, toggleChoice, type Answers, type Choice } from './model'
+import { answerLabels, observationPeriod, setAnswer, summary, toggleChoice, type Answers, type Choice } from './model'
+import { ALL_MEDIA } from './catalog'
 import { newMetrics, recordCompletion, recordShare, type ShareEvent } from './metrics'
 import { Results } from './Results'
 import { Share } from './Share'
@@ -57,11 +58,12 @@ function App() {
   },[current,activeId,page])
 
   useEffect(() => {
-    function openRoute() {
+    function openRoute(event: PopStateEvent) {
       if (guide.visible || location.pathname.endsWith('/method/') || /^#(method|guide|login-error)/.test(location.hash)) return
       setMode(undefined)
       setOutlet(undefined)
-      setPage(route())
+      const target = event.state?.page
+      setPage(!location.hash && ['ballot','results','share','login','settings','history'].includes(target) ? target : route())
     }
     window.addEventListener('popstate',openRoute)
     return () => window.removeEventListener('popstate',openRoute)
@@ -101,7 +103,7 @@ function App() {
     setSession(updated)
     setLocked(false)
     if (!next) {
-      if (location.hash.startsWith('#/')) history.replaceState(null,'',location.pathname)
+      if (location.hash.startsWith('#/') || history.state?.page) history.replaceState(null,'',location.pathname)
       resetDraft()
       setPage('home')
     }
@@ -165,8 +167,8 @@ function App() {
     setPeriod(row.period)
     setAnswers(row.answers)
     setIndex(Math.max(0,MEDIA.findIndex(item => !row.answers[item.id])))
+    navigate('results')
     setMetrics(newMetrics())
-    setPage('results')
   }
 
   function navigate(to: Page) {
@@ -178,8 +180,8 @@ function App() {
     if (import.meta.env.MODE === 'research' && page === 'study' && !window.confirm('離開後會清除研究練習和觀察筆記。你的媒體作答會保留。確定離開？')) return
     if (guide.visible) guide.close()
     const hash = destinations.some(id => id === to) && to !== 'home' ? '#/' + to : ''
-    if (location.protocol !== 'file:' && hash !== location.hash) {
-      history.pushState(null,'',location.pathname + location.search + hash)
+    if (location.protocol !== 'file:' && to !== 'study') {
+      history.pushState({page:to},'',location.pathname + location.search + hash)
     }
     if (page === 'share') track('exitPreview')
     if (to === 'results' && report.answered.length) {
@@ -212,7 +214,7 @@ function App() {
   function clearAll() {
     if (!window.confirm('要清除這一輪的全部回答嗎？清除後無法復原。')) return
     resetDraft()
-    setPage('ballot')
+    navigate('ballot')
   }
 
   function edit(id: string) {
@@ -237,7 +239,16 @@ function App() {
         onBallot={() => navigate('ballot')} onResults={results} onStudy={() => navigate('study')} />
       <div hidden={guide.visible} ref={focusTarget} tabIndex={-1} className="page-content">
         {notice && <p className="local-notice" role="alert">{notice}</p>}
-        {!!missing.length && !!MEDIA.length && <p role="status" className="local-notice">有 {missing.length} 家已標註媒體暫時未出現在最新名單。回答已保留，待名單恢復後才能儲存或提交整份回答。</p>}
+        {!!missing.length && !!MEDIA.length && <div className="local-notice">
+          <p role="status">有 {missing.length} 家已標註媒體暫時未出現在最新名單。可以等名單恢復，或在總覽移除暫缺回答，再儲存或提交。</p>
+          {page === 'results' && missing.map(id=>{
+            const name = ALL_MEDIA.find(m=>m.id===id)?.name ?? id
+            return <div key={id} className="flow-actions">
+              <span>{name} · {answerLabels(answers[id]).join('、') || '略過'}</span>
+              <button className="flow-link" aria-label={'移除'+name+'的暫缺回答'} onClick={()=>clearOne(id)}>移除</button>
+            </div>
+          })}
+        </div>}
         {page === 'public' && <PublicBoard initialId={outlet} onMedia={edit} onStart={()=>edit(report.pending[0]?.id ?? MEDIA[0]?.id)}/>}
         {page === 'studio' && <Studio onMedia={edit} initial={mode}/>}
         {page === 'insights' && <Insights onMedia={edit} onPublic={id=>explore('public',id)}/>}

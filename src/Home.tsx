@@ -51,10 +51,13 @@ function QuickRow({media:item,answers,onMedia,onChange,volume,max}:Pick<HomeProp
   const choices = answers[item.id] ?? []
   const other = OPTIONS.slice(4).find(o=>choices.includes(o.id))
   return <li>
-    <button className="dash-name" onClick={()=>onMedia(item.id)} title={'詳細標註 '+item.name}>
-      <MediaMark media={item}/><span>{item.name}</span>
-      {choices.length>0 && <CircleCheck size={15} aria-label={other?.id==='skip'?'已略過':'已回答'}/>}
-    </button>
+    <div>
+      <button className="dash-name" onClick={()=>onMedia(item.id)} title={'詳細標註 '+item.name}>
+        <MediaMark media={item}/><span>{item.name}</span>
+        {choices.length>0 && <CircleCheck size={15} aria-label={other?.id==='skip'?'已略過':'已回答'}/>}
+      </button>
+      <details className="dash-scope"><summary>收錄範圍</summary>{item.scope}</details>
+    </div>
     <span className="dash-volume" title="新文易數近 24 小時收錄篇數">
       {volume!=null && <i aria-hidden="true"><b style={{width:volume/max*100+'%'}}/></i>}
       {volume==null?'—':count(volume)}<span className="dash-unit"> 篇</span>
@@ -106,7 +109,7 @@ function Scoreboard({period,answers,onChange,onMedia,onResults,onExplore}:HomePr
       <h2><PencilLine size={19}/>標註媒體立場</h2>
       <span>{period}</span>
     </div>
-    <p className="dash-question">近 28 天的台灣政治報導中，你常看到哪些觀點？<small>方向可複選，其他情況擇一。</small></p>
+    <p className="dash-question">近 28 天的台灣政治報導中，你常看到哪些觀點？<small>方向可複選，選「其他情況」會取代原選項。</small></p>
     <div className="dash-filter">
       <label><Search size={16}/><input aria-label="搜尋媒體或簡稱" type="search" value={search} placeholder="搜尋媒體或簡稱" onChange={e=>{setSearch(e.target.value);setPage(0)}}/></label>
       <select aria-label="依標註進度篩選" value={filter} onChange={e=>{setFilter(e.target.value);setMatching(answers);setPage(0)}}>

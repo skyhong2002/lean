@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { observationPeriod } from '../src/model'
 import { ALL_MEDIA } from '../src/catalog'
 import AxeBuilder from '@axe-core/playwright'
 
@@ -7,10 +8,7 @@ async function directory(page:Page) {
   expect(new URL(test.info().project.use.baseURL!).hostname).toBe('127.0.0.1')
   const rows = ALL_MEDIA.map(({id,name},i)=>({id,name,version:null,last24h:i}))
   let missing = ''
-  await page.route('**/api/me',async route=>{
-    const response=await route.fetch()
-    await route.fulfill({response,json:{...await response.json(),media:true}})
-  })
+  await page.route('**/api/me',route=>route.fulfill({json:{user:null,google:false,media:true}}))
   await page.route('**/api/media',route=>route.fulfill({json:{
     generatedAt:new Date().toISOString(),validFor:240000,last24h:3000,publishingMedia24h:90,
     media:rows.filter(row=>row.id!==missing),
@@ -90,4 +88,78 @@ test('header destinations, media selection and draft survive navigation and feed
   }
   const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()
   expect(axe.violations.map(v=>[v.id,v.nodes.map(n=>n.target)])).toEqual([])
+})
+
+test('browser history restores annotation without putting private state in URLs',async({page})=>{
+  await directory(page)
+  await page.getByRole('button',{name:'更多新聞'}).click()
+  await page.getByRole('button',{name:'標註媒體觀點，民視新聞網'}).click()
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/topics$/)
+  await page.goForward()
+  await expect(page.locator('main h1')).toHaveText('民視新聞網')
+  await expect(page).toHaveURL('/')
+  await page.reload()
+  await expect(page.locator('.dash-stats')).toContainText(ALL_MEDIA.length+'家')
+  await expect(page.locator('main h1')).toHaveText('媒體即時看板')
+})
+
+test('readers can review and remove just the missing response before consent',async({page})=>{
+  const update=await directory(page)
+  await page.getByLabel('沃草 偏綠').check()
+  await page.getByRole('button',{name:'標註媒體觀點，民視新聞網'}).click()
+  await page.getByRole('button',{name:/^偏紅/}).click()
+  await update('ftv')
+  await page.getByRole('button',{name:/^總覽/}).click()
+  await expect(page.getByLabel(/我同意將/)).toHaveCount(0)
+  await expect(page.getByText('民視新聞網 · 偏紅')).toBeVisible()
+  await page.getByRole('button',{name:'移除民視新聞網的暫缺回答'}).click()
+  await expect(page.locator('.opt-in')).toContainText('沃草偏綠')
+  await expect(page.getByLabel(/我同意將/)).not.toBeChecked()
+  await update('')
+  await expect(page.locator('.opt-in')).not.toContainText('民視新聞網')
+})
+
+test('approved charts survive a missing directory row without allowing new annotations',async({page})=>{
+  const period=observationPeriod(new Date(Date.now()-86400000))
+  await page.route('**/api/community?*',route=>route.fulfill({json:{
+    active:true,paused:false,windows:[{period,version:'media-v1',updatedAt:new Date().toISOString()}],
+    reports:[{id:'cna',total:20,sample:null,counts:{blue:10,green:10,red:0,white:0,varies:0,unclear:0,unfamiliar:0,unsure:0,skip:0}}],
+  }}))
+  const update=await directory(page)
+  await update('cna')
+  await expect(page.locator('.dash-stats')).toContainText((ALL_MEDIA.length-1)+'家')
+  await expect(page.getByLabel('讀者觀察的媒體')).toHaveValue('cna')
+  await page.getByRole('button',{name:'完整分布'}).click()
+  const chart=page.getByRole('region',{name:'第一家分布'})
+  await expect(chart).toContainText('回覆 20 份')
+  await expect(chart).toContainText('暫停標註')
+  await update('')
+  await expect(chart.getByRole('button',{name:'標註 中央社 的觀點'})).toBeEnabled()
+})
+
+test('sharing more than eight answers keeps opt-in select all and paginates cards',async({page})=>{
+  await directory(page)
+  const checks=page.locator('.home-stations').getByRole('checkbox',{name:/偏綠$/})
+  await expect(checks).toHaveCount(8)
+  for (const check of await checks.all()) await check.check()
+  await page.getByRole('button',{name:'下一頁媒體'}).click()
+  await checks.first().check()
+  await page.getByRole('button',{name:'分享圖卡',exact:true}).click()
+  await expect(page.locator('.pick-head')).toContainText('已選 0 / 9 家')
+  await page.getByRole('button',{name:'全部選取'}).click()
+  await expect(page.locator('.pick-head')).toContainText('已選 9 / 9 家')
+  await expect(page.locator('.share-preview')).toContainText('第 1 / 2 張')
+  await page.getByRole('button',{name:'全部取消'}).click()
+  await page.getByRole('button',{name:'選取本頁'}).click()
+  await expect(page.locator('.pick-head')).toContainText('已選 8 / 9 家')
+})
+
+test('quick annotations show editorial scope in place',async({page})=>{
+  await directory(page)
+  await page.getByLabel('搜尋媒體或簡稱').fill('cna')
+  const row=page.locator('.home-stations li').first()
+  await row.getByText('收錄範圍').click()
+  await expect(row.getByText(ALL_MEDIA[0].scope)).toBeVisible()
+  await row.getByLabel('中央社 偏綠').check()
 })

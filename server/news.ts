@@ -75,37 +75,37 @@ function events(rows: unknown[], now: number): NewsEvent[] {
   return result
 }
 
-function remaining(feed: NewsFeed, now: number) {
-  const snapshotExpiry = feed.eventHour ? Date.parse(feed.eventHour) + 3*hour : Infinity
-  return Math.min(Date.parse(feed.generatedAt) + freshness, snapshotExpiry) - now
+// Cache only validated public fields. Each source has its own expiry.
+function parseSources(board: unknown, scenes: unknown, now: number) {
+  const news = record(board) && recent(board.generatedAt,now,freshness) && Array.isArray(board.articles)
+    ? {time:Date.parse(board.generatedAt), rows:articles(board.articles,now,40)} : null
+  const topics = record(scenes) && recent(scenes.generatedAt,now,freshness) &&
+      recent(scenes.eventHour,now,3*hour) && Array.isArray(scenes.events)
+    ? {time:Date.parse(scenes.generatedAt), hour:scenes.eventHour, rows:events(scenes.events,now)} : null
+  return {news, topics}
+}
+
+function currentFeed({news,topics}:ReturnType<typeof parseSources>, now:number):NewsFeed {
+  if (news && now >= news.time + freshness) news = null
+  if (topics && (now >= topics.time + freshness || now >= Date.parse(topics.hour) + 3*hour)) topics = null
+  if (!news && !topics) throw Error('News source unavailable')
+  const time = Math.min(news?.time ?? Infinity,topics?.time ?? Infinity)
+  const expires = Math.min(time + freshness, topics ? Date.parse(topics.hour) + 3*hour : Infinity)
+  return {
+    generatedAt:new Date(time).toISOString(), validFor:expires-now,
+    articlesAvailable:!!news, articles:news?.rows ?? [],
+    eventHour:topics?.hour ?? null, events:topics?.rows ?? [],
+  }
 }
 
 export function newsFeed(board: unknown, scenes: unknown, now = Date.now()): NewsFeed {
-  const times: number[] = []
-  const feed: NewsFeed = {
-    generatedAt:'', validFor:0, articlesAvailable:false, articles:[], eventHour:null, events:[],
-  }
-  if (record(board) && recent(board.generatedAt,now,freshness) && Array.isArray(board.articles)) {
-    feed.articlesAvailable = true
-    feed.articles = articles(board.articles,now,40)
-    times.push(Date.parse(board.generatedAt))
-  }
-  if (record(scenes) && recent(scenes.generatedAt,now,freshness) &&
-      recent(scenes.eventHour,now,3*hour) && Array.isArray(scenes.events)) {
-    feed.eventHour = scenes.eventHour
-    feed.events = events(scenes.events,now)
-    times.push(Date.parse(scenes.generatedAt))
-  }
-  if (!times.length) throw Error('News source unavailable')
-  feed.generatedAt = new Date(Math.min(...times)).toISOString()
-  feed.validFor = remaining(feed,now)
-  return feed
+  return currentFeed(parseSources(board,scenes,now),now)
 }
 
 export function loadNews(origin: string): () => Promise<NewsFeed> {
   // The liveboard's two endpoints return max-age=15 and max-age=60.
   // Share one request pair per minute, including across concurrent readers.
-  let pending: Promise<NewsFeed> | undefined
+  let pending: Promise<ReturnType<typeof parseSources>> | undefined
   let expires = 0
   async function read(path: string): Promise<unknown> {
     try {
@@ -115,16 +115,13 @@ export function loadNews(origin: string): () => Promise<NewsFeed> {
   }
   async function load() {
     const [board,scenes] = await Promise.all([read('/api/v1/liveboard'),read('/api/v1/liveboard/scenes')])
-    return newsFeed(board,scenes)
+    return parseSources(board,scenes,Date.now())
   }
   return async () => {
     if (!pending || Date.now() >= expires) {
       expires = Date.now() + minute
       pending = load()
     }
-    const feed = await pending
-    const validFor = remaining(feed,Date.now())
-    if (validFor <= 0) throw Error('News source expired')
-    return {...feed,validFor}
+    return currentFeed(await pending,Date.now())
   }
 }

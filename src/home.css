@@ -59,6 +59,9 @@
 .dash-name .media-mark { --mark-size:27px }
 .dash-name span:nth-child(2) { overflow-wrap:anywhere }
 .dash-name svg { color:var(--accent) }
+.dash-name { max-width:100% }
+.dash-scope { font-size:12px; color:var(--muted); overflow-wrap:anywhere }
+.dash-scope summary { cursor:pointer; width:fit-content; min-height:22px; margin-left:34px }
 .dash-volume { justify-content:flex-end; font-size:13px; padding-right:8px; gap:6px }
 .dash-unit { display:none }
 .dash-volume i,.dash-mine dd i { display:block; flex:1; height:6px; background:var(--subtle); border-radius:3px; overflow:hidden }

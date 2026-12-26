@@ -80,3 +80,16 @@ it('共享固定端點的請求，快取不可延長有效期限，局部失敗�
   vi.setSystemTime(now+300000)
   await expect(getNews()).rejects.toThrow('unavailable')
 })
+
+it('快取的一項過期時，只隱藏過期的來源',async()=>{
+  vi.useFakeTimers()
+  vi.setSystemTime(now)
+  const request=vi.fn(async(endpoint:URL)=>Response.json(endpoint.pathname.endsWith('/scenes')
+    ? {...scenes,generatedAt:new Date(now-295000).toISOString()} : board))
+  vi.stubGlobal('fetch',request)
+  const load=loadNews('https://example.org/')
+  expect((await load()).events).toHaveLength(1)
+  vi.setSystemTime(now+6000)
+  expect(await load()).toMatchObject({articles:[article],events:[],validFor:294000})
+  expect(request).toHaveBeenCalledTimes(2)
+})

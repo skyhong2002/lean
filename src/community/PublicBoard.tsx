@@ -6,7 +6,7 @@ import { QUESTION, type Media } from '../model'
 import { ResponseBars } from './ResponseBars'
 import { Sample } from './Sample'
 import type { Report } from './types'
-import { usePublic } from './usePublic'
+import { reportMedia, usePublic } from './usePublic'
 import './community.css'
 import './public-board.css'
 
@@ -35,6 +35,7 @@ function Chart({ media, item, publication, label, compact, onPick, onMedia }: {
   compact?: boolean; onPick: PickMedia; onMedia: PickMedia
 }) {
   const report = publication.reports.find(r => r.id === item.id && r.total > 0)
+  const available = useMedia().media.some(m => m.id === item.id)
   return <>
     <div className="pub-choice">
       <MediaMark media={item} />
@@ -43,9 +44,9 @@ function Chart({ media, item, publication, label, compact, onPick, onMedia }: {
           {m.name}{publication.reports.some(r => r.id === m.id) ? ' · 已公開' : ''}
         </option>)}
       </select>
-      <button className="pub-link" type="button" aria-label={'標註 ' + item.name + ' 的觀點'} onClick={() => onMedia(item.id)}>
+      {available ? <button className="pub-link" type="button" aria-label={'標註 ' + item.name + ' 的觀點'} onClick={() => onMedia(item.id)}>
         <PenLine size={15} aria-hidden="true" />標註
-      </button>
+      </button> : <span>暫停標註</span>}
     </div>
     <div className="pub-count">
       <span>{compact ? '常見觀點' : '讀者選項'}</span>
@@ -58,9 +59,9 @@ function Chart({ media, item, publication, label, compact, onPick, onMedia }: {
 }
 
 export function Pulse({ onMedia, onMore }: { onMedia: PickMedia; onMore: PickMedia }) {
-  const { media } = useMedia()
   const publication = usePublic()
   const { selected, reports } = publication
+  const media = reportMedia(useMedia().media, reports)
   const [id, setId] = useState('')
   const item = choose(media, reports, id)
   return <section className="pub-card pub-pulse">
@@ -82,10 +83,11 @@ export function Pulse({ onMedia, onMore }: { onMedia: PickMedia; onMore: PickMed
 export function PublicBoard({ onMedia, onStart, initialId = '' }: {
   onMedia: PickMedia; onStart: () => void; initialId?: string
 }) {
-  const { media } = useMedia()
+  const { media: live } = useMedia()
   const [period, setPeriod] = useState('')
   const publication = usePublic(period)
   const { data, reports, selected } = publication
+  const media = reportMedia(live, reports)
   const [first, setFirst] = useState(initialId)
   const [second, setSecond] = useState('')
   const left = choose(media, reports, first)
@@ -103,7 +105,7 @@ export function PublicBoard({ onMedia, onStart, initialId = '' }: {
         <h1>群體分布</h1>
         <p>{QUESTION}</p>
       </div>
-      <button type="button" className="btn btn-primary" disabled={!media.length} onClick={onStart}>
+      <button type="button" className="btn btn-primary" disabled={!live.length} onClick={onStart}>
         <PenLine size={16} aria-hidden="true"/>加入我的觀察
       </button>
     </div>

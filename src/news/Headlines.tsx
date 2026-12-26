@@ -39,7 +39,10 @@ export function NewsProvider({children}:{children:ReactNode}) {
         if (controller.signal.aborted) return
         setFeed(value)
         clearTimeout(expiry)
-        expiry = window.setTimeout(()=>setFeed(null),remaining)
+        expiry = window.setTimeout(()=>{
+          setFeed(null)
+          void refresh()
+        },remaining)
       } catch {
         if (!controller.signal.aborted) setFeed(null)
       } finally { busy = false }
