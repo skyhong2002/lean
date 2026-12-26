@@ -1,0 +1,82 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { loadNews, newsFeed } from '../server/news.ts'
+
+const generatedAt = '2026-01-01T12:00:00.000Z'
+const now = Date.parse(generatedAt)
+const article = {
+  id:1, media:'example_press', mediaTitle:'測試報', title:'報導甲',
+  publishedAt:'2026-01-01T11:00:00.000Z', url:'https://news.example.org/article/1',
+}
+const row = {...article, camp:'blue', text:'private', authors:['name'], image:'private', tags:['tag']}
+const board = {generatedAt, articles:[row], visitors:['private']}
+const hours = [1,0,3,0,0,0,9,3,1,1,8,8]
+const event = {
+  major:['交通','列車'], href:'/eve/12/', counts:{day:0,hour:8,hours}, articles:[row], coverage:{camps:{}},
+}
+const scenes = {generatedAt,eventHour:'2026-01-01T11:00:00.000Z',events:[event]}
+
+afterEach(()=>{
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+it('只轉送各家標題、來源、原文、時間與事件的近 24 小時發稿數',()=>{
+  expect(newsFeed(board,scenes,now)).toStrictEqual({
+    generatedAt, validFor:300000, articlesAvailable:true, articles:[article], eventHour:scenes.eventHour,
+    events:[{title:'交通 · 列車',url:'https://tag.observe.tw/eve/12/',count:0,hours,articles:[article]}],
+  })
+})
+
+it('略過不明日期、超時、重複、非公開網址與無效事件，保留缺值',()=>{
+  const later = {...article,id:2,publishedAt:generatedAt,url:'https://example.org/latest'}
+  const feed = newsFeed({...board,articles:[
+    null,row,later,{...later,id:3},{...article,url:'https://news.example.org/elsewhere'},
+    ...['javascript:alert(1)','https://hidden:pwd@example.com/a','https://localhost/','https://127.0.0.1/']
+      .map(url=>({...row,id:4,url})),
+    ...[{datePending:true},{publishedAt:'2026-01-01T12:00:01.000Z'},{publishedAt:'2025-12-31T12:00:00.000Z'},
+      {publishedAt:'01/01/2026'}, {media:'n/o'}, {title:'  '}]
+      .map(extra=>({...row,id:5,url:'https://news.example.org/article/5',...extra})),
+  ]},{...scenes,events:[null,{...event,href:'//other.example.org/'},{...event,counts:null},event]},now)
+  expect(feed.articles).toEqual([later,article])
+  expect(feed.events).toHaveLength(1)
+  expect(feed.events[0].count).toBeNull()
+  expect(feed.events[0].hours).toEqual([])
+})
+
+it('單一來源過期時保留其他區塊，兩者皆失效就拒絕回傳',()=>{
+  const stale = '2026-01-01T11:55:00.000Z'
+  expect(newsFeed({...board,generatedAt:stale},scenes,now)).toMatchObject({
+    articlesAvailable:false,articles:[],eventHour:scenes.eventHour,
+  })
+  expect(newsFeed(board,{...scenes,eventHour:'2026-01-01T09:00:00.000Z'},now))
+    .toMatchObject({articlesAvailable:true,events:[],eventHour:null})
+  expect(()=>newsFeed(board,scenes,now+300000)).toThrow()
+  expect(()=>newsFeed(undefined,{...scenes,generatedAt:stale},now)).toThrow()
+})
+
+it('共享固定端點的請求，快取不可延長有效期限，局部失敗後仍可更新',async()=>{
+  vi.useFakeTimers()
+  vi.setSystemTime(now)
+  const request = vi.fn(async(endpoint:URL,options:RequestInit)=>{
+    expect(options.redirect).toBe('error')
+    expect(options.signal).toBeInstanceOf(AbortSignal)
+    if (endpoint.pathname.endsWith('/scenes')) throw Error('unavailable')
+    return Response.json(board)
+  })
+  vi.stubGlobal('fetch',request)
+  const getNews = loadNews('https://example.org/')
+  const [a,b] = await Promise.all([getNews(),getNews()])
+  expect(a).toEqual(b)
+  expect(a.eventHour).toBeNull()
+  expect(request.mock.calls.map(([url])=>url.href)).toEqual([
+    'https://example.org/api/v1/liveboard','https://example.org/api/v1/liveboard/scenes',
+  ])
+  vi.setSystemTime(now+59000)
+  expect((await getNews()).validFor).toBe(241000)
+  expect(request).toHaveBeenCalledTimes(2)
+  vi.setSystemTime(now+60000)
+  await getNews()
+  expect(request).toHaveBeenCalledTimes(4)
+  vi.setSystemTime(now+300000)
+  await expect(getNews()).rejects.toThrow('unavailable')
+})

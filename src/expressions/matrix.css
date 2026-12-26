@@ -1,4 +1,14 @@
 .expression-matrix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.matrix-editor { padding: 16px; }
+.matrix-editor label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.matrix-editor select {
+  min-height: 44px; max-width: 100%; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 6px;
+}
+.matrix-editor fieldset { margin: 16px 0; padding: 0; min-width: 0; border: none; }
+.matrix-editor legend { font-weight: 600; }
+.matrix-editor .btn { margin: 6px 8px 0 0; }
+.matrix-editor p { font-size: .9rem; }
 .expression-matrix ul { padding: 0; list-style: none; }
 .expression-matrix li { padding: 12px 16px; }
 .expression-matrix li + li { border-top: 1px solid var(--line); }

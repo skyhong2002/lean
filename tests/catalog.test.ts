@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { MEDIA } from '../src/catalog'
+import { ALL_MEDIA, MEDIA } from '../src/catalog'
 
 describe('媒體品牌清單', () => {
-  it('使用八個獨立品牌，僅提供可核對的辨識資訊', () => {
+  it('保留最初八家離線清單，既有品牌代碼與順序不變', () => {
     expect(MEDIA).toHaveLength(8)
-    expect(new Set(MEDIA.map(m => m.id)).size).toBe(MEDIA.length)
-    const names = MEDIA.flatMap(m => [m.name, ...m.aliases])
+    expect(ALL_MEDIA.slice(0, MEDIA.length)).toEqual(MEDIA)
+    expect(ALL_MEDIA.map(m => m.id)).toEqual(expect.arrayContaining(['ftv', 'ctitv', 'storm', 'matsu_news', 'coolloud']))
+  })
+
+  it('擴充名單中的每個品牌都有獨立代碼與可核對的辨識資訊', () => {
+    expect(new Set(ALL_MEDIA.map(m => m.id)).size).toBe(ALL_MEDIA.length)
+    const names = ALL_MEDIA.flatMap(m => [m.name, ...m.aliases])
     expect(new Set(names).size).toBe(names.length)
-    for (const m of MEDIA) {
+    for (const m of ALL_MEDIA) {
+      expect(m.id).toMatch(/^[a-z0-9_]+$/)
       expect(Object.keys(m).sort()).toEqual(['aliases', 'id', 'name', 'scope', 'url'])
       expect(m.aliases.length).toBeGreaterThan(0)
       expect([m.id, m.name, ...m.aliases, m.scope].every(value => value.trim())).toBe(true)

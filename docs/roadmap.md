@@ -2,7 +2,7 @@
 
 [回到 Lean](../README.md) · [統計與解讀](methodology.md) · [隱私設計](privacy.md)
 
-從首頁可直接以訪客身分作答或製作圖卡。[試用研究](methodology.md)僅保留在本機研究版。網站另提供登入與私人紀錄，離線版只在裝置上使用。[M1 原型](https://github.com/skyhong2002/lean/milestone/1) 的真人試用仍待進行。群體統計尚未開放，各階段依試用結果調整。
+從首頁可直接以訪客身分作答或製作圖卡。[試用研究](methodology.md)僅保留在本機研究版。網站另提供登入與私人紀錄，離線版只在裝置上使用。[M1 原型](https://github.com/skyhong2002/lean/milestone/1) 的真人試用仍待進行。群體統計採自願提交及人工審核，各階段依試用結果調整。
 
 ## 1. 確認大家在回答同一個問題
 

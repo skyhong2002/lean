@@ -1,3 +1,4 @@
+import { loadNews } from './news.ts'
 import { content } from './content.ts'
 import { community } from './community.ts'
 import { SubmissionError } from './submissions.ts'
@@ -99,6 +100,7 @@ export function createApp(config: Config) {
   let computing = 0
   const dummy = random()
   const byId = db.prepare("SELECT id,username,name,theme,CASE WHEN google_id IS NULL THEN 'password' ELSE 'google' END AS provider FROM users WHERE id=?")
+  const getNews = config.mediaOrigin && loadNews(config.mediaOrigin)
   const getDirectory = config.mediaOrigin && loadDirectory(config.mediaOrigin)
   const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req,res) => {
     res.setHeader('Cache-Control','private, no-store')
@@ -127,6 +129,11 @@ export function createApp(config: Config) {
       if (!get && !post) throw new Failure(405, '不支援此操作。')
       if (post && req.headers.origin !== origin) throw new Failure(403, '請回到本站操作。')
       if (get && path === '/api/content') return send(content(config.contentFile))
+      if (get && path === '/api/news') {
+        if (!getNews) throw new Failure(503, '尚未連接新聞來源。')
+        try { return send(await getNews()) }
+        catch { throw new Failure(503, '無法取得最新新聞。') }
+      }
       if (get && path === '/api/media' && getDirectory) {
         try {
           const data = await getDirectory()
@@ -136,7 +143,7 @@ export function createApp(config: Config) {
         }
         catch { throw new Failure(503, '無法取得最新媒體資料。') }
       }
-      const icon = /^\/media\/([a-z0-9]+)\.png$/.exec(path)
+      const icon = /^\/media\/([a-z0-9_-]+)\.png$/.exec(path)
       if (get && icon && config.mediaOrigin) {
         const data = await mediaImage(icon[1],config.mediaOrigin,url.searchParams.get('v'))
         if (!data) throw new Failure(404, '圖示暫缺。')

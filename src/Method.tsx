@@ -6,7 +6,7 @@ import { OPTIONS } from './model'
 
 // Lean's page notes and full guide share the same explanations, as in
 // tag.observe.tw's FooterMethod, MethodNotes and PageOutline (MIT, Sky Hong).
-export type Page = 'home' | 'login' | 'settings' | 'history' | 'ballot' | 'results' | 'share' | 'study' | 'studio' | 'insights' | 'topics'
+export type Page = 'home' | 'login' | 'settings' | 'history' | 'ballot' | 'results' | 'share' | 'study' | 'studio' | 'insights' | 'topics' | 'public'
 function GuideMedia() {
   const {media,live} = useMedia()
   return <>
@@ -74,7 +74,7 @@ const sections = [
   },
   {
     id: 'community', title: '自願統計與撤回',
-    text: '開放期間可在總覽另行勾選同意並提交。私人紀錄、分享與統計彼此獨立。每次只提交本輪有標註或略過的媒體，含觀察期、版本、選項與自選來源管道，不附帳號。',
+    text: '在看板或作答頁標註後，到總覽另外勾選同意並提交。私人紀錄、分享與統計彼此獨立。每次只提交本輪有標註或略過的媒體，含觀察期、版本、選項與自選來源管道，不附帳號。',
     more: <>
       <p>統計在觀察期最後一天收件，可於當日更新。同一瀏覽器保留每期隨機管理憑證，共用者也能管理。即使登出或刪除帳號，統計仍獨立存在。請在原瀏覽器總覽撤回，再清除網站資料。憑證遺失無法找回。伺服器保存至該日台灣零時起 90 天。</p>
       <p>每家至少 20 份才進入人工發布審查。選項有 1 至 4 份勾選或未勾選不足 5 份就隱藏該家。撤回會取消當期發布。已被他人另存的結果無法收回。自願樣本無法代表全民。限流只能降低短時間重送，無法排除多帳號，遇到共用網路誤限請稍後重試。</p>
@@ -87,7 +87,7 @@ const sections = [
   },
   {
     id: 'topics', title: '時事與文章',
-    text: '只列編輯核准的題目與取得授權的文章。理解測驗與個人看法分開，略過測驗仍可表態。議題和文章回答目前不送出。',
+    text: '新聞動態與同題對照取自新文易數，點標題可看原文。議題作答與盲測只使用編輯核准的題目與取得授權的文章。理解測驗與個人看法分開，略過測驗仍可表態。議題和文章回答目前不送出。',
     more: <p>揭曉前會遮蔽可辨識的來源，文章內容或用詞仍可能留下線索。進入下一題或離開頁面會清除本地選擇。</p>,
   },
   {
@@ -99,7 +99,7 @@ const sections = [
 
 type SectionId = typeof sections[number]['id']
 const notes: Record<Page, SectionId[]> = {
-  studio:['preferences','share'], insights:['media'],topics:['topics'],
+  public:['community','ballot','privacy'], studio:['preferences','share'], insights:['media'],topics:['topics'],
   home: ['about','media','ballot'], ballot: ['ballot','media'], results: ['results','community','account'],
   share: ['share','results'], study: ['about'], login: ['account','privacy'],
   history: ['account','privacy'], settings: ['privacy','account'],
@@ -137,12 +137,13 @@ export function useGuide() {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     if (visible) return
     event.preventDefault()
-    history.pushState(null,'',event.currentTarget.href)
+    history.pushState({returnHash:location.hash},'',event.currentTarget.href)
     setVisible(true)
   }
   function close() {
     if (!visible) return
-    history.replaceState(null,'',offline ? location.href.split('#')[0] : root)
+    const back = history.state?.returnHash
+    history.replaceState(null,'',(offline ? location.href.split('#')[0] : root) + (/^#\/[a-z]+$/.test(back) ? back : ''))
     setVisible(false)
     window.scrollTo(0,0)
     document.querySelector<HTMLElement>('.site-brand')?.focus({preventScroll:true})

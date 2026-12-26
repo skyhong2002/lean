@@ -1,4 +1,4 @@
-import { MEDIA } from '../src/catalog.ts'
+import { ALL_MEDIA as MEDIA } from '../src/catalog.ts'
 import type { Entry, Report } from '../src/community/types.ts'
 import { canPublish, choiceCounts, sample } from './sample.ts'
 

@@ -15,3 +15,12 @@
 .community-bar { background: var(--accent); height: 6px; border-radius: 4px; }
 .community table { font-size: .9rem; border-collapse: collapse; }
 .community :is(th,td) { padding: 10px; border-bottom: 1px solid var(--line-soft); text-align: start; }
+.community .opt-in { padding: 18px; margin: 18px 0; border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.opt-in details { padding: 0 12px; background: var(--subtle); border-radius: var(--radius); margin-block: 10px; }
+.opt-in dl { margin: 0; max-height: 16rem; overflow-y: auto; }
+.opt-in dl div { display: flex; gap: 4px 12px; flex-wrap: wrap; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); }
+.opt-in dd { margin: 0; font-weight: 600; }
+.opt-in label { cursor: pointer; }
+.opt-in input[type=checkbox] { width: 18px; height: 18px; vertical-align: middle; }
+.opt-in .community-row { justify-content: space-between; }
+.opt-in .community-row label { min-width: 0; }

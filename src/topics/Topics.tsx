@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { BookOpen, EyeOff, FileSearch, ListChecks, MessagesSquare, PencilLine, ScanEye, Vote } from 'lucide-react'
+import { Headlines, NewsProvider } from '../news/Headlines'
 import { Background } from './Background'
 import { Agenda } from './Agenda'
 import { Rounds } from './Rounds'
@@ -10,7 +12,21 @@ import { Reminder } from './Reminder'
 import { Statements } from './Statements'
 import type { Content } from './content'
 
-export function Topics() {
+function ReadingSteps({blind=false}:{blind?:boolean}) {
+  return <ol className="topic-steps">
+    {blind ? <>
+      <li><EyeOff/>隱去來源</li>
+      <li><PencilLine/>標註觀點</li>
+      <li><ScanEye/>揭曉媒體</li>
+    </> : <>
+      <li><FileSearch/>看事件背景</li>
+      <li><ListChecks/>測驗理解</li>
+      <li><MessagesSquare/>表達看法</li>
+    </>}
+  </ol>
+}
+
+export function Topics({onMedia}:{onMedia:(id:string)=>void}) {
   const [feed,setFeed] = useState<Content|null>()
   const [selection,select] = useState('')
   useEffect(()=>{
@@ -46,23 +62,45 @@ export function Topics() {
   },[feed])
 
   const selected = feed?.topics.find(t=>t.poll.id===selection)
-  return <main className="flow topics">
-    <h1>時事與文章</h1>
-    <p>從編輯核准的資料了解事件，再記下自己的看法。此處選擇只留在本頁，離開後清除。</p>
-    {!feed ? <p role="status">{feed===null ? '目前無法讀取，稍後會自動重試。' : '讀取中…'}</p> : <>
-      <h2>時事議題</h2>
-      {selected ? <article key={selected.poll.id+':'+selected.poll.version}>
-        <button type="button" className="btn" onClick={()=>select('')}>回到議題清單</button>
-        <Background items={selected.evidence}/>
-        {!!selected.statements.length && <Statements items={selected.statements}/>}
-        {!!selected.quiz.length && <Quiz items={selected.quiz}/>}
-        <div id="poll"><Poll poll={selected.poll}/></div>
-        <Reason/>
-        <Reminder poll={selected.poll}/>
-        {!!selected.related.length && <Related items={selected.related}/>}
-      </article> : <Agenda items={feed.topics.map(t=>t.poll)} onChoose={select}/>}
-      <h2>隱去來源讀文章</h2>
-      <Rounds items={feed.materials}/>
-    </>}
+  function jump(id:string) {
+    const target = document.getElementById(id)
+    target?.focus({preventScroll:true})
+    target?.scrollIntoView()
+  }
+  return <main className="flow topics news-page">
+    <div className="news-sections">
+      <h1>時事與文章</h1>
+      <nav aria-label="本頁區段">
+        <button type="button" onClick={()=>jump('news-current')}>即時新聞</button>
+        <button type="button" onClick={()=>jump('news-events')}>同題報導</button>
+        <button type="button" onClick={()=>jump('topic-polls')}>議題表態</button>
+        <button type="button" onClick={()=>jump('topic-blind')}>文章盲測</button>
+      </nav>
+    </div>
+    <NewsProvider><Headlines onMedia={onMedia}/></NewsProvider>
+    <p>議題與文章盲測只使用編輯核准的資料。這兩區的回答只留在本頁，離開後清除。</p>
+    <div className="topic-activities">
+      <section className="topic-activity">
+        <h2 id="topic-polls" tabIndex={-1}><Vote size={19}/>時事議題</h2>
+        {!feed?.topics.length && <ReadingSteps/>}
+        {!feed ? <p role="status">{feed===null ? '目前無法讀取議題，稍後會自動重試。' : '正在讀取議題…'}</p> :
+        selected ? <article key={selected.poll.id+':'+selected.poll.version}>
+          <button type="button" className="btn" onClick={()=>select('')}>回到議題清單</button>
+          <Background items={selected.evidence}/>
+          {!!selected.statements.length && <Statements items={selected.statements}/>}
+          {!!selected.quiz.length && <Quiz items={selected.quiz}/>}
+          <div id="poll"><Poll poll={selected.poll}/></div>
+          <Reason/>
+          <Reminder poll={selected.poll}/>
+          {!!selected.related.length && <Related items={selected.related}/>}
+        </article> : <Agenda items={feed.topics.map(t=>t.poll)} onChoose={select}/>}
+      </section>
+      <section className="topic-activity">
+        <h2 id="topic-blind" tabIndex={-1}><BookOpen size={19}/>隱去來源讀文章</h2>
+        {!feed?.materials.length && <ReadingSteps blind/>}
+        {!feed ? <p role="status">{feed===null ? '目前無法讀取文章，稍後會自動重試。' : '正在讀取文章…'}</p> :
+          <Rounds items={feed.materials}/>}
+      </section>
+    </div>
   </main>
 }

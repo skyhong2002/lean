@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { MEDIA } from '../src/catalog.ts'
+import { ALL_MEDIA } from '../src/catalog.ts'
 
 type Entry = { media: string; title: string; icon: string; last24h:number }
 type Stats = {
@@ -17,15 +17,20 @@ export function directory(source: Stats, now = Date.now()) {
   const { last24h, publishingMedia24h } = source.totals
   if (!Number.isFinite(age) || age > 300_000 || age < -30_000 ||
     ![last24h,publishingMedia24h].every(n => Number.isSafeInteger(n) && n >= 0)) throw Error('Invalid media statistics')
-  const media = MEDIA.map(({id}) => {
-    const rows = source.media.filter(row => row.media === id)
-    const row = rows[0]
-    if (rows.length !== 1 || typeof row.title !== 'string' || !row.title.trim() || row.title.length > 60) throw Error('Incomplete directory')
+  // A missing or ambiguous publisher must not hide the other publications.
+  const rows = new Map<string, Entry | null>()
+  for (const row of source.media) {
+    if (typeof row?.media === 'string') rows.set(row.media, rows.has(row.media) ? null : row)
+  }
+  const media = ALL_MEDIA.flatMap(({id}) => {
+    const row = rows.get(id)
+    if (!row || typeof row.title !== 'string' || !row.title.trim() || row.title.length > 60) return []
     const path = 'https://tag.observe.tw/favicons/' + id + '.png?v='
     const version = typeof row.icon === 'string' && row.icon.startsWith(path) ? row.icon.slice(path.length) : ''
     const last24h = Number.isSafeInteger(row.last24h) && row.last24h >= 0 ? row.last24h : null
-    return { id, name: row.title.trim(), last24h, version: /^[0-9a-f]{12}$/.test(version) ? version : null }
+    return [{ id, name: row.title.trim(), last24h, version: /^[0-9a-f]{12}$/.test(version) ? version : null }]
   })
+  if (!media.length) throw Error('No matching media')
   return {generatedAt:source.generatedAt, fetchedAt:new Date(now).toISOString(), last24h, publishingMedia24h, media}
 }
 
@@ -60,7 +65,7 @@ const icons = new Map<string, { data: Buffer; version: string }>()
 const inflight = new Map<string, Promise<Buffer | undefined>>()
 
 export async function mediaImage(id: string, origin: string, version: string | null) {
-  if (!MEDIA.some(m => m.id === id) || (version !== null && !/^[0-9a-f]{12}$/.test(version))) return
+  if (!ALL_MEDIA.some(m => m.id === id) || (version !== null && !/^[0-9a-f]{12}$/.test(version))) return
   const key = origin + '/' + id
   const cached = icons.get(key)
   if (cached && version === cached.version) return cached.data

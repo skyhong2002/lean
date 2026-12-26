@@ -1,6 +1,7 @@
 import type { Media } from './model'
 
-// 本期編輯選定的品牌與收錄範圍，正式站名稱由新文易數提供。2026-12-26 核對各站名稱與下列官方說明。
+// 離線版保留最初的八家。正式站使用下方 ALL_MEDIA 與新文易數當期資料的交集。
+// 2026-12-26 核對各站名稱與下列官方說明。
 // scope 是本題的收錄邊界；頻道與舊稱只供辨識，不另計為一家媒體。
 export const MEDIA: readonly Media[] = [
   {
@@ -66,4 +67,63 @@ export const MEDIA: readonly Media[] = [
     scope: 'TVBS 新聞台和新聞網的報導，不含其他節目主持人的個人發文。',
     url: 'https://news.tvbs.com.tw/',
   },
+]
+
+// 2026-12-27 核對新文易數 /api/v1/media-stats、各媒體近期報導與來源目錄。
+// 新增項目只評各站自己的新聞稿件，避免把聯播或授權轉載重複算成另一品牌。
+function publisher(id: string, name: string, url: string, ...aliases: string[]): Media {
+  return { id, name, aliases, url, scope: `以${name}網站自行採編的新聞為範圍，不含轉載稿、投書及其他品牌的報導。` }
+}
+
+// 以固定代碼連結歷史回答，不隨當日發稿量或來源的政治分類調整順序。
+export const ALL_MEDIA: readonly Media[] = [
+  ...MEDIA,
+  publisher('ftv', '民視新聞網', 'https://www.ftvnews.com.tw/', '民視', 'FTV'),
+  publisher('chinatimes', '中時新聞網', 'https://www.chinatimes.com/', '中時', '中國時報', 'China Times'),
+  publisher('ettoday', 'ETtoday 新聞雲', 'https://www.ettoday.net/', 'ETtoday', '東森新聞雲'),
+  publisher('udnmoney', '經濟日報', 'https://money.udn.com/', 'UDN Money'),
+  publisher('nownews', 'NOWnews今日新聞', 'https://www.nownews.com/', '今日新聞', 'NOWnews'),
+  publisher('ctitv', '中天新聞網', 'https://ctinews.com/', '中天', 'CTI'),
+  publisher('ftnn', 'FTNN新聞網', 'https://www.ftnn.com.tw/', 'FTNN'),
+  publisher('storm', '風傳媒', 'https://www.storm.mg/', 'The Storm Media'),
+  publisher('nextapple', '壹蘋新聞網', 'https://news.nextapple.com/', '壹蘋', 'Next Apple'),
+  publisher('ebc', '東森新聞', 'https://news.ebc.net.tw/', 'EBC'),
+  publisher('mirrordaily', '鏡報', 'https://www.mirrordaily.news/', 'Mirror Daily'),
+  publisher('taisounds', '太報', 'https://www.taisounds.com/', 'TaiSounds'),
+  publisher('cdns', '中華新聞雲', 'https://www.cdns.com.tw/', '中華日報', 'CDNS'),
+  publisher('newtalk', 'Newtalk新聞', 'https://newtalk.tw/', '新頭殼', 'Newtalk'),
+  publisher('mirror', '鏡週刊', 'https://www.mirrormedia.mg/', 'Mirror Media'),
+  publisher('ctwant', 'CTWANT', 'https://www.ctwant.com/', '周刊王'),
+  publisher('knews', '知新聞', 'https://www.knews.com.tw/', 'Knews'),
+  publisher('mnews', '鏡新聞', 'https://www.mnews.tw/', '鏡電視', 'Mnews'),
+  publisher('taipeitimes', 'Taipei Times', 'https://www.taipeitimes.com/', '台北時報'),
+  publisher('ttv', '台視新聞網', 'https://news.ttv.com.tw/', '台視', 'TTV'),
+  publisher('upmedia', '上報', 'https://www.upmedia.mg/', 'Up Media'),
+  publisher('ksnews', '更生新聞網', 'https://www.ksnews.com.tw/', '更生日報'),
+  publisher('ydn', '青年日報', 'https://www.ydn.com.tw/', 'YDN'),
+  publisher('cnyes', '鉅亨網', 'https://news.cnyes.com/', 'Anue', 'cnYES'),
+  publisher('i_meihua', '梅花新聞網', 'https://www.i-meihua.com/', '梅花新聞'),
+  publisher('nexttv', '壹電視', 'https://www.nexttv.com.tw/NextTV/News/', 'Next TV'),
+  publisher('tyenews', '桃園電子報', 'https://tyenews.com/', 'TYENews'),
+  publisher('eracom', '年代新聞', 'https://www.eracom.com.tw/EraNews/', '年代', 'Era News'),
+  publisher('daai', '大愛電視', 'https://www.daai.tv/news/', '大愛新聞', 'Da Ai TV'),
+  publisher('people', '民報', 'https://www.peoplenews.tw/', 'People News'),
+  publisher('cnews', '匯流新聞網', 'https://cnews.com.tw/', 'CNEWS'),
+  publisher('businesstoday', '今周刊', 'https://www.businesstoday.com.tw/', 'Business Today'),
+  publisher('tnl', '關鍵評論網', 'https://www.thenewslens.com/', 'The News Lens', 'TNL'),
+  publisher('taro', '芋傳媒', 'https://taronews.tw/', 'Taro News'),
+  publisher('matsu_news', '馬祖日報', 'https://www.matsu-news.gov.tw/', '馬報'),
+  publisher('cmmedia', '信傳媒', 'https://www.cmmedia.com.tw/', 'CM Media'),
+  publisher('bccnews', '中廣新聞網', 'https://bccnews.com.tw/', '中廣', 'BCC'),
+  publisher('gvm', '遠見雜誌', 'https://www.gvm.com.tw/', '遠見', 'GVM'),
+  publisher('hakkatv', '客家電視台', 'https://www.hakkatv.org.tw/', '客台', 'Hakka TV'),
+  publisher('taiwanplus', 'TaiwanPlus', 'https://www.taiwanplus.com/news/', 'Taiwan Plus'),
+  publisher('reporter', '報導者', 'https://www.twreporter.org/', 'The Reporter'),
+  publisher('fountmedia', '放言', 'https://www.fountmedia.io/', 'Fount Media'),
+  publisher('anntw', '台灣醒報', 'https://anntw.com/', '醒報'),
+  publisher('civilmedia', '公民行動影音紀錄資料庫', 'https://www.civilmedia.tw/', '公庫'),
+  publisher('einfo', '環境資訊中心', 'https://e-info.org.tw/', '環資'),
+  publisher('newsmarket', '上下游新聞', 'https://www.newsmarket.com.tw/', '上下游'),
+  publisher('coolloud', '苦勞網', 'https://www.coolloud.org.tw/', 'Coolloud'),
+  publisher('musou', '沃草', 'https://watchout.tw/', 'Watchout'),
 ]
