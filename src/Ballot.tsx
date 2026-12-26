@@ -294,7 +294,7 @@ export function Ballot({ media, period, index, answers, onIndex, onToggle, onRes
 
           <p className="ballot-privacy">
             <LockKeyhole size={16} aria-hidden="true" />
-            <span>未儲存的回答只留在本頁。Lean 不會用它推斷你的政治立場。</span>
+            <span>未儲存也未提交的回答只留在本頁。Lean 不會用它推斷你的政治立場。</span>
           </p>
         </div>
 

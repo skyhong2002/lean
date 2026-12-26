@@ -12,13 +12,14 @@ function readCatalog(data: Feed) {
     const row = data.media.find(m => m.id === item.id)
     if (!row?.name) throw Error()
     const aliases = [...new Set([item.name,...item.aliases])].filter(alias => alias !== row.name)
-    return {...item, ...row, aliases}
+    return {...item, name:row.name,version:row.version, aliases}
   })
 }
 
 export function useDirectory(enabled: boolean) {
   const live = !local || enabled
   const [feed,setFeed] = useState<{data:Feed; media:ReturnType<typeof readCatalog>}>()
+  const [expired,setExpired] = useState(false)
   const [error,setError] = useState(false)
   const [attempt,retry] = useState(0)
   useEffect(() => {
@@ -44,7 +45,8 @@ export function useDirectory(enabled: boolean) {
         const remaining = data.validFor - (performance.now() - start)
         if (!Number.isFinite(remaining) || remaining <= 0) throw Error()
         clearTimeout(expiry)
-        expiry = window.setTimeout(unavailable,remaining)
+        setExpired(false)
+        expiry = window.setTimeout(() => { setExpired(true); unavailable() },remaining)
         setFeed(prev => ({data,media:prev && JSON.stringify(prev.media) === JSON.stringify(media) ? prev.media : media}))
         setError(false)
       } catch {
@@ -63,7 +65,7 @@ export function useDirectory(enabled: boolean) {
   },[live,attempt])
   return {
     media: live ? feed?.media ?? [] : MEDIA,
-    data: live ? feed?.data : undefined, live, error,
+    data: live ? feed?.data : undefined, live, error, expired,
     retry: () => { setError(false); retry(n => n + 1) },
   }
 }

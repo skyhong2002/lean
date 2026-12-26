@@ -1,3 +1,7 @@
+import { Community } from './community/Community'
+import { Studio } from './expressions/Studio'
+import { Insights } from './insights/Insights'
+import { Topics } from './topics/Topics'
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './base.css'
@@ -197,14 +201,20 @@ function App() {
         onBallot={() => navigate('ballot')} onResults={results} onStudy={() => navigate('study')} />
       <div hidden={guide.visible} ref={focusTarget} tabIndex={-1} className="page-content">
         {notice && <p className="local-notice" role="alert">{notice}</p>}
-        {page === 'home' && <Home period={period} answers={answers} signedIn={!!user} online={!!session}
+        {page === 'studio' && <Studio/>}
+        {page === 'insights' && <Insights/>}
+        {page === 'topics' && <Topics/>}
+        {page === 'home' && <Home onExplore={navigate} period={period} answers={answers} signedIn={!!user} online={!!session}
           onStart={() => edit(report.pending[0]?.id ?? MEDIA[0].id)}
           onMedia={i => edit(MEDIA[i].id)} onResults={results} onAccount={() => navigate('login')}
           onHistory={() => navigate('history')} guide={guide} />}
         {session && (page === 'login' || page === 'settings' || page === 'history') &&
           <Account screen={page} user={user} google={session.google} onUser={setUser} onRestore={restore}
             onNavigate={navigate} hasDraft={Object.keys(answers).length > 0} oauthError={oauthError} />}
-        {!MEDIA.length && ['ballot','results','share'].includes(page) && <main className="flow"><DirectoryStatus /></main>}
+        {!MEDIA.length && ['ballot','results','share'].includes(page) && <main className="flow">
+          <DirectoryStatus />
+          {page === 'results' && location.protocol !== 'file:' && <Community key={period} media={[]} period={period} answers={{}}/>}
+        </main>}
         {!!MEDIA.length && page === 'ballot' && <Ballot media={MEDIA} period={period} index={index}
           answers={answers} onIndex={setIndex} onToggle={change} onReset={() => clearOne(current.id)}
           onNext={() => index === MEDIA.length - 1 ? results() : setIndex(index + 1)}
@@ -213,7 +223,8 @@ function App() {
           save={session && Object.keys(answers).length > 0 &&
             <Save key={JSON.stringify([user?.id,period,answers])} user={user} period={period} answers={answers}
               onLogin={() => navigate('login')} onHistory={() => navigate('history')} />} report={report} period={period} onEdit={edit}
-          onClear={clearOne} onClearAll={clearAll} onShare={() => navigate('share')} />}
+          onClear={clearOne} onClearAll={clearAll} onShare={() => navigate('share')}
+          community={location.protocol !== 'file:' && <Community key={period} media={MEDIA} period={period} answers={answers}/>} />}
         {!!MEDIA.length && page === 'share' && <Share media={report.answered} period={period}
           answers={answers} onExit={results} onEvent={track} />}
         {import.meta.env.MODE === 'research' && page === 'study' && <Study onExit={() => navigate('ballot')} metrics={metrics} />}

@@ -16,6 +16,7 @@ type HomeProps = {
   onAccount: () => void
   onHistory: () => void
   guide: Guide
+  onExplore:(page:'studio'|'insights'|'topics')=>void
 }
 
 // An original newspaper illustration. All visual elements are decorative.
@@ -67,7 +68,7 @@ function PressIllustration() {
   )
 }
 
-export function Home({ period, answers, signedIn, online, onStart, onMedia, onResults, onAccount, onHistory, guide }: HomeProps) {
+export function Home({ period, answers, signedIn, online, onStart, onMedia, onResults, onAccount, onHistory, guide, onExplore }: HomeProps) {
   const {media: MEDIA, live} = useMedia()
   const { answered, skipped, pending } = summary(MEDIA, answers)
   const started = answered.length + skipped.length > 0
@@ -129,7 +130,12 @@ export function Home({ period, answers, signedIn, online, onStart, onMedia, onRe
         </>}
       </section>
 
-      <section className="home-about" aria-labelledby="home-about-heading">
+      <nav className="home-tools" aria-label="延伸探索">
+        <button className="btn" onClick={()=>onExplore('studio')}>我的媒體清單 <ArrowRight size={16}/></button>
+        <button className="btn" onClick={()=>onExplore('insights')}>媒體規模與認知 <ArrowRight size={16}/></button>
+        {online && <button className="btn" onClick={()=>onExplore('topics')}>時事與文章 <ArrowRight size={16}/></button>}
+      </nav>
+      <section className="home-about"  aria-labelledby="home-about-heading">
         <div className="home-section-head">
           <h2 id="home-about-heading">關於 Lean</h2>
           <a href="#method">資料與計算說明 <Info size={15} aria-hidden="true" /></a>
@@ -145,14 +151,14 @@ export function Home({ period, answers, signedIn, online, onStart, onMedia, onRe
           </div>
           <div>
             <h3>誰會看見我的回答？</h3>
-            <p>目前不提供群體統計。到總覽挑選想分享的媒體，預覽圖卡後再自行匯出。其他人拿到一般入口連結時，會從空白開始，不會看到你的回答。</p>
+            <p>私人紀錄不會自動納入統計。到總覽挑選想分享的媒體，預覽圖卡後再自行匯出。其他人拿到一般入口連結時，會從空白開始，不會看到你的回答。</p>
           </div>
         </div>
         <div className="home-extras">
           <div>
             <h3><LockKeyhole size={19} aria-hidden="true" />私人紀錄</h3>
             <p>{online
-              ? <>未儲存的回答只留在本頁。{!signedIn && '可以先登入再作答。'}登入後按「儲存這次回答」，才會同步至你的私人紀錄。</>
+              ? <>未儲存也未提交的回答只留在本頁。{!signedIn && '可以先登入再作答。'}登入後按「儲存這次回答」，才會同步至你的私人紀錄。</>
               : '回答只保留在這個頁面，重新整理或關閉後就會清除。需要留存時，請先從總覽匯出。'}</p>
             {online && <button className="home-link" onClick={signedIn ? onHistory : onAccount}>
               {signedIn ? <><History size={16} aria-hidden="true" /> 查看我的紀錄</> : '登入或註冊'} <ArrowRight size={16} aria-hidden="true" />

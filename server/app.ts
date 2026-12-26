@@ -1,3 +1,6 @@
+import { content } from './content.ts'
+import { community } from './community.ts'
+import { SubmissionError } from './submissions.ts'
 import { createServer, type IncomingMessage } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -11,6 +14,8 @@ type Config = {
   key: Buffer
   google?: GoogleConfig
   mediaOrigin?: string
+  community?: boolean
+  contentFile?: string
 }
 
 class Failure extends Error {
@@ -82,7 +87,9 @@ export function createApp(config: Config) {
     if (limits.size > 20000) throw new Failure(429, '請稍後再試。')
     limits.set(k, { count: 1, expires: until(600) })
   }
+  const group = community(db,key,config.community === true)
   function cleanup() {
+    group.cleanup()
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now())
     db.prepare('DELETE FROM flows WHERE expires<=?').run(Date.now())
     for (const [k,b] of limits) if (b.expires <= Date.now()) limits.delete(k)
@@ -119,6 +126,7 @@ export function createApp(config: Config) {
       const post = req.method === 'POST'
       if (!get && !post) throw new Failure(405, '不支援此操作。')
       if (post && req.headers.origin !== origin) throw new Failure(403, '請回到本站操作。')
+      if (get && path === '/api/content') return send(content(config.contentFile))
       if (get && path === '/api/media' && getDirectory) {
         try {
           const data = await getDirectory()
@@ -160,6 +168,17 @@ export function createApp(config: Config) {
         } catch { return redirect('/#login-error') }
       }
       const body = post ? await readBody(req) : {}
+      if (path === '/api/community') {
+        if (post) {
+          const withdrawing = body.action === 'withdraw'
+          throttle((withdrawing ? 'withdraw:' : 'community:') + ip, withdrawing ? 150 : 60)
+          return send(group.write(body))
+        }
+        const period = url.searchParams.get('period') ?? ''
+        const snapshot = group.read(period,String(req.headers['x-lean-receipt'] ?? ''),url.searchParams.get('view') ?? period)
+        const {current} = snapshot
+        return send({...snapshot,current:current && {channel:current.channel,revision:current.revision}})
+      }
       const login = path === '/api/login'
       if (post && (login || path === '/api/register')) {
         throttle('password:' + ip, 40)
@@ -227,7 +246,7 @@ export function createApp(config: Config) {
       }
       throw new Failure(404,'找不到頁面。')
     } catch (e) {
-      if (e instanceof Failure) return send({error:e.message},e.status)
+      if (e instanceof Failure || e instanceof SubmissionError) return send({error:e.message},e.status)
       send({error:'服務暫時無法完成操作，請稍後再試。'},500)
     }
   })

@@ -1,0 +1,10 @@
+.expression-matrix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.expression-matrix ul { padding: 0; list-style: none; }
+.expression-matrix li { padding: 12px 16px; }
+.expression-matrix li + li { border-top: 1px solid var(--line); }
+.matrix-scroll { overflow-x: auto; }
+.matrix-scroll table { width: 100%; border-collapse: collapse; }
+.matrix-scroll caption { text-align: left; padding-bottom: 8px; color: var(--muted); font-size: .9rem; }
+.matrix-scroll th, .matrix-scroll td { border: 1px solid var(--line); padding: 10px; text-align: left; min-width: 6em; }
+.matrix-scroll th { background: var(--subtle); }
+.matrix-scroll th:first-child { position: sticky; left: 0; }

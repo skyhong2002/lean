@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { MEDIA } from '../src/catalog.ts'
 
-type Entry = { media: string; title: string; icon: string }
+type Entry = { media: string; title: string; icon: string; last24h:number }
 type Stats = {
   generatedAt: string
   totals: { last24h: number; publishingMedia24h: number }
@@ -23,9 +23,10 @@ export function directory(source: Stats, now = Date.now()) {
     if (rows.length !== 1 || typeof row.title !== 'string' || !row.title.trim() || row.title.length > 60) throw Error('Incomplete directory')
     const path = 'https://tag.observe.tw/favicons/' + id + '.png?v='
     const version = typeof row.icon === 'string' && row.icon.startsWith(path) ? row.icon.slice(path.length) : ''
-    return { id, name: row.title.trim(), version: /^[0-9a-f]{12}$/.test(version) ? version : null }
+    const last24h = Number.isSafeInteger(row.last24h) && row.last24h >= 0 ? row.last24h : null
+    return { id, name: row.title.trim(), last24h, version: /^[0-9a-f]{12}$/.test(version) ? version : null }
   })
-  return {generatedAt:source.generatedAt, last24h, publishingMedia24h, media}
+  return {generatedAt:source.generatedAt, fetchedAt:new Date(now).toISOString(), last24h, publishingMedia24h, media}
 }
 
 export function loadDirectory(origin: string) {

@@ -6,7 +6,7 @@ import { OPTIONS } from './model'
 
 // Lean's page notes and full guide share the same explanations, as in
 // tag.observe.tw's FooterMethod, MethodNotes and PageOutline (MIT, Sky Hong).
-export type Page = 'home' | 'login' | 'settings' | 'history' | 'ballot' | 'results' | 'share' | 'study'
+export type Page = 'home' | 'login' | 'settings' | 'history' | 'ballot' | 'results' | 'share' | 'study' | 'studio' | 'insights' | 'topics'
 function GuideMedia() {
   const {media,live} = useMedia()
   return <>
@@ -64,13 +64,31 @@ const sections = [
   },
   {
     id: 'privacy', title: '隱私與資料刪除',
-    text: '未儲存的答案只在本頁記憶體中，重新整理或關閉後即清除。已儲存的答案由伺服器端金鑰加密，Lean 服務可以解密以供本人讀取。現階段不提供群體統計。',
+    text: '未儲存、未提交的答案只在本頁記憶體中，重新整理或關閉後即清除。已儲存的答案由伺服器端金鑰加密，Lean 服務可以解密以供本人讀取。群體統計另行徵求同意。',
     more: <>
       <h3>帳號會保留哪些資料？</h3>
       <p>帳號密碼登入會保存帳號、密碼驗證資料、顯示名稱與顯示模式。Google 登入使用識別碼和顯示名稱，不保存 Google 信箱和照片。登入 Cookie 有效期為 30 天，在共用裝置上請主動登出。</p>
       <h3>怎麼刪除？</h3>
       <p>「作答紀錄」可逐筆刪除。「帳號設定」裡的「刪除帳號」會移除 Lean 帳號及其全部紀錄，並使所有裝置的登入失效。其他裝置上已經載入的內容與匯出的圖卡仍可能存在。</p>
     </>,
+  },
+  {
+    id: 'community', title: '自願統計與撤回',
+    text: '開放期間可在總覽另行勾選同意並提交。私人紀錄、分享與統計彼此獨立。每次只提交本輪有標註或略過的媒體，含觀察期、版本、選項與自選來源管道，不附帳號。',
+    more: <>
+      <p>統計在觀察期最後一天收件，可於當日更新。同一瀏覽器保留每期隨機管理憑證，共用者也能管理。即使登出或刪除帳號，統計仍獨立存在。請在原瀏覽器總覽撤回，再清除網站資料。憑證遺失無法找回。伺服器保存至該日台灣零時起 90 天。</p>
+      <p>每家至少 20 份才進入人工發布審查。選項有 1 至 4 份勾選或未勾選不足 5 份就隱藏該家。撤回會取消當期發布。已被他人另存的結果無法收回。自願樣本無法代表全民。限流只能降低短時間重送，無法排除多帳號，遇到共用網路誤限請稍後重試。</p>
+    </>,
+  },
+  {
+    id: 'preferences', title: '我的媒體清單',
+    text: '喜好、推薦、支持、觀點相近與人物報導各自獨立。清單只在本頁使用，切換問題會保留，離開清單會清除。推薦分層不會改動原本作答。',
+    more: <p>偏好對照依回答分類，不把不同政治觀點換算成座標。分享前要逐項選擇。</p>,
+  },
+  {
+    id: 'topics', title: '時事與文章',
+    text: '只列編輯核准的題目與取得授權的文章。理解測驗與個人看法分開，略過測驗仍可表態。議題和文章回答目前不送出。',
+    more: <p>揭曉前會遮蔽可辨識的來源，文章內容或用詞仍可能留下線索。進入下一題或離開頁面會清除本地選擇。</p>,
   },
   {
     id: 'contact', title: '更正、聯絡與移除請求',
@@ -81,7 +99,8 @@ const sections = [
 
 type SectionId = typeof sections[number]['id']
 const notes: Record<Page, SectionId[]> = {
-  home: ['about','media','ballot'], ballot: ['ballot','media'], results: ['results','account'],
+  studio:['preferences','share'], insights:['media'],topics:['topics'],
+  home: ['about','media','ballot'], ballot: ['ballot','media'], results: ['results','community','account'],
   share: ['share','results'], study: ['about'], login: ['account','privacy'],
   history: ['account','privacy'], settings: ['privacy','account'],
 }

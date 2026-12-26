@@ -5,6 +5,7 @@ import { MediaMark } from './art/MediaMark'
 
 type ResultsProps = {
   save?: React.ReactNode
+  community?: React.ReactNode
   canReset: boolean
   period: string
   report: ReturnType<typeof summary>
@@ -14,7 +15,7 @@ type ResultsProps = {
   onShare: () => void
 }
 
-export function Results({ save, canReset, period, report, onClear, onClearAll, onEdit, onShare }: ResultsProps) {
+export function Results({ save, community, canReset, period, report, onClear, onClearAll, onEdit, onShare }: ResultsProps) {
   const { groups, answered, pending, skipped } = report
   const total = answered.length + pending.length + skipped.length
   const multiple = groups.reduce((sum, g) => sum + g.items.length, 0) > answered.length
@@ -88,6 +89,7 @@ export function Results({ save, canReset, period, report, onClear, onClearAll, o
           <RotateCcw size={16} /> 全部清除
         </button>}
       </footer>
+      {community}
     </main>
   )
 }

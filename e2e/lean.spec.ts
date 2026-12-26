@@ -96,7 +96,7 @@ test('keyboard, exclusive answers, corrections, reset and session privacy', asyn
   await expect(page.getByRole('heading', {name:'公視新聞'})).toBeFocused()
   await pick(page, /^接觸不足/)
   await pick(page, /^總覽/)
-  await expect(page.getByRole('status')).toContainText('已答 2 / 8 家')
+  await expect(page.locator('.result-counts')).toContainText('已答 2 / 8 家')
   await expect(button(page, '修改中央社')).toHaveCount(2)
   await button(page, '中央社移回未分類').first().click()
   await expect(button(page, '修改中央社')).toHaveCount(0)
@@ -123,7 +123,7 @@ test('all skipped completes without a political card', async ({ page }) => {
     await pick(page, '略過這家')
     await pick(page, i < 7 ? '下一家' : /完成.*總覽/)
   }
-  await expect(page.getByRole('status')).toContainText('已答 0 / 8 家')
+  await expect(page.locator('.result-counts')).toContainText('已答 0 / 8 家')
   await expect(button(page,'製作分享圖卡')).toHaveCount(0)
   await pick(page,'試用研究')
   await pick(page,'試用紀錄')

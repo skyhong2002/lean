@@ -1,0 +1,17 @@
+.community { line-height: 1.8; }
+.community summary, .insights summary, .topics summary { cursor: pointer; padding-block: 12px; font-weight: 600; }
+.community-panel { border-top: 1px solid var(--line); padding-block: 24px; }
+.community-panel h2 { margin-bottom: 12px; font-size: 1.2rem; }
+.community-panel h3 { font-size: 1rem; margin-block: 18px 6px; }
+.community-panel p { margin-bottom: 8px; }
+.community-panel select { max-width: 100%; }
+.community-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-block: 12px; }
+.community-row input, .community input { accent-color: var(--accent); }
+.community-row ul { padding-inline-start: 20px; }
+.community .community-error { color: var(--accent-strong); font-weight: 600; }
+.community-note { color: var(--muted); font-size: .9rem; }
+.community-bars { padding: 0; list-style: none; margin-block: 12px 20px; }
+.community-bars .community-row { justify-content: space-between; font-size: .9rem; margin: 8px 0 2px; }
+.community-bar { background: var(--accent); height: 6px; border-radius: 4px; }
+.community table { font-size: .9rem; border-collapse: collapse; }
+.community :is(th,td) { padding: 10px; border-bottom: 1px solid var(--line-soft); text-align: start; }
