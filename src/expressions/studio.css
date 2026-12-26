@@ -1,0 +1,12 @@
+.studio > p { margin: 8px 0 18px; }
+.studio > .flow-actions { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 24px; }
+.studio-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,390px),1fr)); gap: 14px; margin-block: 22px; }
+.studio-grid fieldset { border: 1px solid var(--line); border-radius: var(--radius-lg); margin: 0; padding: 12px; min-width: 0; }
+.studio-grid legend { padding-inline: 6px; font-weight: 600; }
+.studio-grid .media-mark { vertical-align: middle; margin-right: 5px; }
+.studio-grid button { padding-inline: 10px; margin: 3px; font-size: 14px; }
+.studio input[type=text], .studio textarea { padding: 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); max-width: 100%; }
+.studio textarea { width: 100%; display: block; margin-block: 12px; }
+.studio-output { padding: 20px; margin-bottom: 20px; }
+.studio-output label { display: block; padding: 9px 0; cursor: pointer; }
+.studio input { accent-color: var(--accent); }

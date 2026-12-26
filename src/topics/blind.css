@@ -1,0 +1,15 @@
+.blind { max-width: 44rem; margin-inline: auto; overflow-wrap: anywhere; }
+.blind .blind-note { color: var(--muted); font-size: 14px; margin: 8px 0; }
+.blind blockquote {
+  margin: 16px 0 24px;
+  padding: 16px;
+  border-left: 3px solid var(--line-strong);
+  background: var(--subtle);
+  white-space: pre-wrap;
+  line-height: 1.9;
+}
+.blind h3 { margin-bottom: 4px; }
+.blind fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.blind legend { font-size: 18px; font-weight: 600; padding: 0; }
+.blind-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.blind-row .btn[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
