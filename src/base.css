@@ -101,7 +101,7 @@
   line-height: 1.4;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
+  transition: border-color 0.15s;
 }
 .btn:hover { background: var(--subtle); }
 .btn:active { background: var(--line-soft); }
@@ -142,7 +142,6 @@
   border-radius: 6px;
   background: none;
   color: var(--muted);
-  transition: background-color 0.15s, color 0.15s;
 }
 .site-header button:hover { background: var(--subtle); color: var(--ink); }
 .site-header .site-brand { margin-left: -8px; padding: 0 8px; color: var(--ink); }
