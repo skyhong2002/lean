@@ -7,7 +7,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { beginGoogle, finishGoogle, type GoogleConfig } from './google.ts'
 import { derive, digest, open, random, seal, validDraft } from './privacy.ts'
-import { loadDirectory } from './media.ts'
+import { channelAvatars, loadDirectory } from './media.ts'
 
 type Config = {
   origin: string
@@ -101,6 +101,7 @@ export function createApp(config: Config) {
   const dummy = random()
   const byId = db.prepare("SELECT id,username,name,theme,CASE WHEN google_id IS NULL THEN 'password' ELSE 'google' END AS provider FROM users WHERE id=?")
   const getNews = config.mediaOrigin && loadNews(config.mediaOrigin)
+  const getAvatar = channelAvatars()
   const directorySource = config.mediaOrigin && loadDirectory(config.mediaOrigin)
   async function currentDirectory(fullCatalog = false) {
     if (directorySource) {
@@ -146,11 +147,12 @@ export function createApp(config: Config) {
       }
       if (get && path === '/api/media' && directorySource) return send(await currentDirectory())
       if (get && path === '/api/media/catalog' && directorySource) return send(await currentDirectory(true))
+      const avatar = /^\/media\/channels\/([1-9]\d*)\.png$/.exec(path)
       const icon = /^\/media\/([a-z0-9_-]+)\.png$/.exec(path)
-      if (get && icon && directorySource) {
-        const data = await directorySource.image(icon[1],url.searchParams.get('v'))
+      if (get && (avatar || icon) && directorySource) {
+        const data = avatar ? await getAvatar(avatar[1]) : await directorySource.image(icon![1],url.searchParams.get('v'))
         if (!data) throw new Failure(404, '圖示暫缺。')
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': url.searchParams.has('v') ? 'public, max-age=3600' : 'no-store' })
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': avatar ? 'public, max-age=300' : url.searchParams.has('v') ? 'public, max-age=3600' : 'no-store' })
         res.end(data)
         return
       }

@@ -30,7 +30,8 @@ test('live comparisons, new invitations and evidence use the same ranked publish
   await page.route('**/live',r=>r.fulfill({path:'private/live/index.html',contentType:'text/html'}))
   await page.route('**/api/readers',r=>r.fulfill({contentType:'text/event-stream',body:'data: []\n\n'}))
   await page.route('**/api/media',r=>r.fulfill({json:{...data,validFor:240000}}))
-  await page.route('**/media/*.png*', r=>r.fulfill({path:'public/pwa/icon-192.png',contentType:'image/png'}))
+  await page.route('**/media/**/*.png*', r=>r.fulfill({path:'public/pwa/icon-192.png',contentType:'image/png'}))
+  await page.route('**/media/channels/39.png', r=>r.fulfill({status:404}))
   await page.route('**/api/news',r=>r.fulfill({json:{
     generatedAt:stamp, articlesAvailable:true, articlesValidFor:240000, eventsValidFor:0, events:[],
     articles:['setn','musou'].map(id=>({id, media:id, mediaTitle:id, title:id, publishedAt:stamp, url:'https://example.org/'+id})),
@@ -44,8 +45,29 @@ test('live comparisons, new invitations and evidence use the same ranked publish
   await page.locator('.outlet-cloud button').filter({hasText:'三立'}).click()
   await expect(page.getByLabel('媒體 1', {exact:true})).toHaveValue('setn')
   await expect(page.getByLabel('媒體 2', {exact:true})).toHaveValue('yahoo')
+  await page.emulateMedia({colorScheme:'dark'})
   await page.getByRole('link',{name:'來源對照',exact:true}).click()
   await expect(page.locator('.source-table tbody tr')).toHaveCount(3)
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
+  await expect(page.locator('.source-channels').first().locator('img')).toHaveCount(0)
+  const setn = page.locator('.source-table tbody tr').nth(1)
+  const publisher = setn.locator('.source-articles a img')
+  const channel = setn.getByRole('link',{name:'三立新聞網SETN',exact:true}).locator('img')
+  await expect(publisher).toHaveAttribute('src','/media/setn.png?v=1234567890ab')
+  await expect(channel).toHaveAttribute('src','/media/channels/1635.png')
+  const fallback = setn.getByRole('link',{name:'三立新聞LIVE',exact:true}).locator('.media-mark:empty')
+  await expect(fallback).toHaveAttribute('data-short','三立')
+  for (const width of [1280,390]) {
+    await page.setViewportSize({width,height:844})
+    for (const image of [publisher,channel]) {
+      await image.scrollIntoViewIfNeeded()
+      await expect(image).toBeInViewport()
+      await expect(image).toHaveJSProperty('naturalWidth',192)
+      await expect(image).toHaveCSS('width','24px')
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.setViewportSize({width:1280,height:720})
   await page.locator('.source-action button').nth(1).click()
   await expect(page.locator('.question h2')).toContainText('三立')
   await expect(page.locator('.solo:visible .source-links a')).toHaveCount(5)

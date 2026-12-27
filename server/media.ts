@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { loadRanking, type Ranking } from './ranking.ts'
 import { matchSources } from './roster.ts'
+import { rankedChannels } from '../src/insights/rankedChannels.ts'
 import { ALL_MEDIA } from '../src/catalog.ts'
 
 type Entry = { media: string; tagDomains?: string[]; sourceKind?: string; status?: string; title: string; icon: string; last24h:number }
@@ -102,7 +103,7 @@ async function mediaImage(id: string, origin: string, version: string) {
   if (cached && version === cached.version) return cached.data
   let job = inflight.get(key)
   if (!job) {
-    job = fetchImage(id, origin).finally(() => inflight.delete(key))
+    job = fetchImage(new URL('/favicons/' + id + '.png', origin)).finally(() => inflight.delete(key))
     inflight.set(key, job)
   }
   const data = await job
@@ -113,9 +114,46 @@ async function mediaImage(id: string, origin: string, version: string) {
   return data
 }
 
-async function fetchImage(id: string, origin: string) {
+// Channel avatars have their own identity, even for channels of the same brand.
+const youtubeIds = new Map(Object.values(rankedChannels).flat().map(c => [c.id, c.youtubeId]))
+const youtubeOrigin = 'https://youtube.observe.tw'
+
+async function fetchAvatar(id: string, youtubeId: string) {
   try {
-    const res = await fetch(new URL('/favicons/' + id + '.png', origin), {
+    const lookup = new URL('/api/v1/channels', youtubeOrigin)
+    lookup.searchParams.set('q', youtubeId)
+    lookup.searchParams.set('limit', '1')
+    const response = await fetch(lookup, { redirect: 'error', signal: AbortSignal.timeout(3500) })
+    if (!response.ok) return
+    const row = (await response.json())?.data?.rows?.[0]
+    if (row?.id !== Number(id) || row.youtubeId !== youtubeId) return
+    const revision = row.avatar?.revision
+    if (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision)) return
+    const path = '/media/channels/' + id + '/' + revision + '.png'
+    if (row.avatar.url !== path) return
+    const data = await fetchImage(new URL(path, youtubeOrigin))
+    if (data && createHash('sha256').update(data).digest('hex') === revision) return data
+  } catch { return }
+}
+
+export function channelAvatars() {
+  const cache = new Map<string, { expires: number; image: Promise<Buffer | undefined> }>()
+  return (id: string) => {
+    const youtubeId = youtubeIds.get(id)
+    if (!youtubeId) return
+    const cached = cache.get(id)
+    if (cached && cached.expires > Date.now()) return cached.image
+    const entry = { expires: Date.now() + 3600000, image: fetchAvatar(id, youtubeId) }
+    cache.set(id, entry)
+    // Share concurrent requests and retry missing images sooner.
+    entry.image.then(image => { if (!image) entry.expires = Date.now() + 60000 })
+    return entry.image
+  }
+}
+
+async function fetchImage(url: URL) {
+  try {
+    const res = await fetch(url, {
       signal: AbortSignal.timeout(3500), redirect: 'error',
     })
     if (!res.ok || res.headers.get('content-type')?.split(';')[0] !== 'image/png' || !res.body) return

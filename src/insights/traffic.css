@@ -27,9 +27,17 @@
 .source-rank { color: var(--muted); min-width: 1.4em; font-weight: 500; text-align: right; }
 .source-table tbody th a { font-size: .8rem; margin-left: 2em; color: var(--muted); font-weight: 400; }
 .source-table .source-visits { text-align: right; font-weight: 600; }
-.source-table .source-channels a { display: block; padding-block: 3px; }
+.source-table :is(.source-articles, .source-channels) a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.source-table .source-articles a:has(.media-mark) + small { margin-inline-start: 30px; }
+.source-table .source-channels a { padding-block: 3px; }
+.source-channels .media-mark { border-radius: 50%; }
 .source-table .btn { padding: 6px 10px; font-size: .87rem; white-space: nowrap; }
-.source-table td span { display: none; }
+.source-table :is(td, small) > span { display: none; }
 @container (max-width: 620px) {
   .source-comparison .insights-search { flex-basis:100% }
   .source-comparison .insights-metrics { gap: 5px; }
@@ -47,7 +55,7 @@
   }
   .source-table :is(th, td) { padding: 2px 0; }
   .source-table tbody tr { border-bottom: none; }
-  .source-table td span { display: inline; }
+  .source-table :is(td, small) > span { display: inline; }
   .source-table .source-action { grid-area: 1 / 2; }
   .source-table td:not(.source-action) {
     grid-column: 1 / -1;
@@ -57,5 +65,4 @@
     text-align: left;
   }
   .source-table td > span:first-child { flex: none; width: 5em; color: var(--muted); font-size: .8rem; font-weight: 400; }
-  .source-table .source-articles small { display: inline-block; margin-left: 6px; }
 }
