@@ -1,10 +1,11 @@
 // The reverse proxy mounts the dedicated socket directory read-only.
 import { chmodSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { createReaderServer } from './readerApi.ts'
 
 const socket = process.env.LEAN_SOCKET
 const origin = process.env.LEAN_ORIGIN
 if (!socket || !isAbsolute(socket) || !origin) throw Error('Missing LEAN_SOCKET or LEAN_ORIGIN')
 process.umask(0o077)
-createReaderServer(origin).listen({ path: socket }, () => chmodSync(socket, 0o666))
+const mediaSocket = join(dirname(socket), 'api.sock')
+createReaderServer(origin, { mediaSocket }).listen({ path: socket }, () => chmodSync(socket, 0o666))

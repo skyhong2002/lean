@@ -1,4 +1,8 @@
 import { once } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer, type RequestListener } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createReaderServer } from '../server/readerApi.ts'
 import { realtime } from '../server/realtime.ts'
@@ -14,8 +18,23 @@ async function serve(server: ReturnType<typeof createReaderServer>) {
   return 'http://127.0.0.1:' + address.port + '/api/readers'
 }
 
+async function directory(handler: RequestListener) {
+  const dir = mkdtempSync(join(tmpdir(), 'lean-readers-'))
+  const mediaSocket = join(dir, 'api.sock')
+  const api = createServer(handler).listen(mediaSocket)
+  await once(api, 'listening')
+  return { mediaSocket, close() {
+    api.close()
+    api.closeAllConnections()
+    rmSync(dir, { recursive: true, force: true })
+  }}
+}
+
+const active = JSON.stringify({ ranking: { sites: [{ tagId: vote.id }] }, media: [{ id: vote.id }], validFor: 60000 })
+
 it('serves only live aggregates and a receipt check, without Tailscale or account credentials', async () => {
-  const server = createReaderServer(origin)
+  const api = await directory((_, res) => res.end(active))
+  const server = createReaderServer(origin, api)
   const url = await serve(server)
   const send = (value: unknown, source = origin) => fetch(url, {
     method: 'POST', headers: { origin: source, 'Content-Type': 'application/json' }, body: JSON.stringify(value),
@@ -48,6 +67,50 @@ it('serves only live aggregates and a receipt check, without Tailscale or accoun
   } finally {
     server.close()
     server.closeAllConnections()
+    api.close()
+  }
+})
+
+it('checks only new and revised answers against the current rank, never delaying a withdrawal', async () => {
+  let response = active
+  let hold!: (finish: () => void) => void
+  const blocked = new Promise<() => void>(resolve => { hold = resolve })
+  const calls: unknown[] = []
+  const api = await directory((req, res) => {
+    calls.push([req.method, req.url, req.headers.cookie, req.headers.authorization, req.headers['x-lean-receipt']])
+    if (!response) hold(() => res.end(active))
+    else res.end(response)
+  })
+  const server = createReaderServer(origin, api)
+  const url = await serve(server)
+  const send = async (value: unknown) => (await fetch(url, {
+    method: 'POST', headers: { origin, 'Content-Type': 'application/json', Cookie: 'private',
+      Authorization: 'private', 'X-Lean-Receipt': vote.receipt }, body: JSON.stringify(value),
+  })).status
+  const withdraw = { ...vote, choices: null, consent: false }
+  try {
+    expect(await send({ ...vote, id: 'udn' })).toBe(400)
+    expect(await send(vote)).toBe(204)
+    response = JSON.stringify({ ...JSON.parse(active), ranking: { sites: [{ tagId: 'udn' }] } })
+    expect(await send({ ...vote, choices: ['blue'] })).toBe(400)
+    response = JSON.stringify({ ...JSON.parse(active), validFor: 0 })
+    expect(await send(vote)).toBe(503)
+    response = JSON.stringify({ media: [{ id: vote.id }], validFor: 60000 })
+    expect(await send({ ...vote, choices: ['blue'] })).toBe(503)
+    response = ''
+    const update = send({ ...vote, choices: ['white'] })
+    const resume = await blocked
+    expect(await send(withdraw)).toBe(204)
+    resume()
+    expect(await update).toBe(409)
+    expect(calls).toEqual(Array(6).fill(['GET', '/api/media', undefined, undefined, undefined]))
+    api.close()
+    expect(await send(vote)).toBe(503)
+    expect(await send(withdraw)).toBe(204)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+    api.close()
   }
 })
 

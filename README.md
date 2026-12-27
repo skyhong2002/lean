@@ -23,7 +23,7 @@ Lean 是 Come Out 的媒體認知專案。我們想讓每個人描述自己在�
 
 ## 建置公開即時版
 
-用 Node.js 24 執行 `npm ci` 和 `npm run build:live`，網站檔案在 `private/live/`。將 `LEAN_ORIGIN` 設為公開的 HTTPS origin，`LEAN_SOCKET` 設為受限目錄中的 Unix socket 絕對路徑，再以單一行程執行 `node server/readers.ts`。反向代理只將 `/api/readers` 和 `/api/readers/current` 交給這個服務，關閉串流緩衝並限制請求頻率，不轉送帳號 Cookie。媒體資料和圖示仍由原服務提供。以 `npm run build -- --base=/previous/ --outDir private/previous` 建置舊版，將頁面保留在 `/previous/` 與 `/previous/method/`。設定 `LEAN_COMMUNITY=0` 停止舊版收件後仍支援撤回。
+用 Node.js 24 執行 `npm ci` 和 `npm run build:live`，網站檔案在 `private/live/`。將 `LEAN_ORIGIN` 設為公開的 HTTPS origin，`LEAN_SOCKET` 設為受限目錄中的 Unix socket 絕對路徑，與主 API 的 `api.sock` 放在同一目錄。即時版新增與修改時以該 socket 核對本期名單，撤回時不查榜。再以單一行程執行 `node server/readers.ts`。反向代理只將 `/api/readers` 和 `/api/readers/current` 交給這個服務，關閉串流緩衝並限制請求頻率，不轉送帳號 Cookie。媒體資料和圖示仍由原服務提供。以 `npm run build -- --base=/previous/ --outDir private/previous` 建置舊版，將頁面保留在 `/previous/` 與 `/previous/method/`。設定 `LEAN_COMMUNITY=0` 停止舊版收件後仍支援撤回。
 
 回覆只存於這個行程的記憶體，最長 28 天，重啟時清除。請勿把舊版資料或私人試用回覆匯入即時統計。
 

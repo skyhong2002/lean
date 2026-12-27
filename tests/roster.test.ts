@@ -46,7 +46,7 @@ it('保留缺口，拒絕重複或不相干的來源，抓取中斷不顯示為�
   expect(matchSources(ranking,rows).version).not.toBe(matchSources(ranking,media).version)
 })
 
-it('live submissions require a ranked brand but withdrawal never depends on the ranking feed',async()=>{
+it.each(['offline','delisted'])('withdrawal wins while a submission waits on the ranking feed (%s)',async(mode)=>{
   const {createApp} = await import('../server/app')
   const {observationPeriod} = await import('../src/model')
   const {VERSION} = await import('../src/community/types')
@@ -77,8 +77,19 @@ it('live submissions require a ranked brand but withdrawal never depends on the 
     vi.spyOn(Date,'now').mockReturnValue(future)
     expect((await post({...submit,answers:{setn:['blue']}})).status).toBe(200)
     expect((await post({...submit,answers:{setn:['green']}})).status).toBe(409)
-    expect((await post({...base,revision:1,action:'withdraw'})).status).toBe(200)
     expect(upstream).toHaveBeenCalledTimes(2)
+    let release!: (response:Response)=>void
+    const delayed = new Promise<Response>(resolve=>{ release=resolve })
+    upstream.mockImplementationOnce(()=>delayed)
+    const pending=post({...submit,revision:1,answers:{setn:['green']}})
+    try {
+      await vi.waitFor(()=>expect(upstream).toHaveBeenCalledTimes(3))
+      expect((await post({...base,revision:1,action:'withdraw'})).status).toBe(200)
+    } finally {
+      release(mode==='offline' ? new Response(null,{status:503}) :
+        Response.json({media:media.filter(m=>m.media!=='setn'),totals,generatedAt:new Date(future).toISOString()}))
+    }
+    expect((await pending).status).toBe(409)
   } finally {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()

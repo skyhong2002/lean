@@ -186,9 +186,16 @@ export function createApp(config: Config) {
           if (getDirectory && body.action === 'submit') {
             const accepted = group.retry(body)
             if (accepted) return send(accepted)
-            const {media} = await currentDirectory()
-            if (Object.keys(body.answers as object).some(id => !media.some(item=>item.id===id)))
-              throw new Failure(400,'作答名單已更新，請回到貢獻頁核對媒體。')
+            try {
+              const {media} = await currentDirectory()
+              if (Object.keys(body.answers as object).some(id => !media.some(item=>item.id===id)))
+                throw new Failure(400,'作答名單已更新，請回到貢獻頁核對媒體。')
+            } catch (error) {
+              // A concurrent submission or withdrawal takes precedence over a lookup error.
+              const completed = group.retry(body)
+              if (completed) return send(completed)
+              throw error
+            }
           }
           return send(group.write(body))
         }

@@ -4,7 +4,10 @@ import { ArrowRight, Check, Copy, Download, Search } from 'lucide-react'
 import { Wordmark } from '../art/Art'
 import { MediaMark } from '../art/MediaMark'
 import { ALL_MEDIA } from '../catalog'
-import { useDirectory } from '../live'
+import { Directory, useDirectory, useMedia } from '../live'
+import { Traffic } from '../insights/Traffic'
+import { SourceLinks } from '../insights/SourceLinks'
+import '../insights/insights.css'
 import { Submit, useReaders } from './Stream'
 import {
   type Answers,
@@ -25,7 +28,8 @@ import './style.css'
 const live = import.meta.env.MODE === 'live'
 
 const tabs = ['朋友對照', '讀者觀察', '媒體地圖']
-const paths = ['#friends', '#readers', '#map']
+const paths = ['#friends', '#readers', '#map', '#sources']
+if (live) tabs.push('來源對照')
 const fmt = (v: number | null) =>
   v === null ? '未提供' : v === 0 ? '這段時間未收錄' : v.toLocaleString('zh-TW') + ' 篇'
 const labels = (a: Answers[string]) => (a?.includes('skip') ? '略過' : answerLabels(a).join('、') || '—')
@@ -69,6 +73,11 @@ function Question({ m, answers, save }: { m: Media; answers: Answers; save: (a: 
         <h2 tabIndex={-1}>{m.name}</h2>
       </div>
       <p>近 28 天，{QUESTION}</p>
+      {live && <details className="evidence">
+        <summary>這次看哪些報導和影片？</summary>
+        <p>{m.scope}</p>
+        <SourceLinks id={m.id} period={observationPeriod()} />
+      </details>}
       <div className="choices">
         {OPTIONS.map(({ id, label, description }, i) => (
           <button
@@ -309,7 +318,8 @@ function Friends({
   const [bad, clearError] = useState(
     location.hash.startsWith('#/contribute/') && (invite.length < 2 || invite.length > 5),
   )
-  const [ids, setIds] = useState(invite.length >= 2 && invite.length <= 5 ? invite : roster)
+  const defaults = live ? all.slice(0,5).map(m=>m.id) : defaultIds
+  const [ids, setIds] = useState(invite.length >= 2 && invite.length <= 5 ? invite : roster.length ? roster : defaults)
   useEffect(() => {
     if (ids.length >= 2 && ids.length <= 5) updateRoster(ids)
   }, [ids, updateRoster])
@@ -346,7 +356,7 @@ function Friends({
         </button>
       </p>
     )
-  if (picking)
+  if (picking && media.length === ids.length)
     return (
       <section className="sheet">
         <h1>選 2 到 5 家</h1>
@@ -362,7 +372,7 @@ function Friends({
           >
             確認名單（{media.length}）
           </button>
-          <button onClick={() => setIds(defaultIds)}>恢復預設</button>
+          <button onClick={() => setIds(defaults)}>恢復預設</button>
         </div>
         <div className="rows">
           {all.map((m) => (
@@ -600,20 +610,24 @@ function Friends({
   )
 }
 
-function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: { id: string } }) {
+function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: { id: string; annotate?: boolean } }) {
   const pub = useReaders()
   const [notice, notify] = useState('')
   const [sent, record] = useState<Answers>({})
-  const [a, left] = useState('pts')
-  const [b, right] = useState('tvbs')
+  const [first, left] = useState(live ? '' : 'pts')
+  const [second, right] = useState(live ? '' : 'tvbs')
+  const a = all.find(m=>m.id===first)?.id ?? all.find(m=>m.id!==second)?.id ?? ''
+  const b = all.find(m=>m.id===second && m.id!==a)?.id ?? all.find(m=>m.id!==a)?.id ?? ''
+  const ranking = useMedia().data?.ranking
+  const [withdraw, choose] = useState('')
   const [editing, edit] = useState('')
   const [filter, search] = useState('')
   const pair = [a, b].map((id) => all.find((m) => m.id === id))
   useEffect(() => {
     if (!focus.id) return
     left(focus.id)
-    if (focus.id === b) right(a)
-    edit('')
+    right(focus.id === b ? a : b)
+    edit(focus.annotate ? focus.id : '')
     search('')
   }, [focus])
   const matches = all.filter((m) =>
@@ -625,6 +639,7 @@ function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: 
       <div className="solo">
         <Question m={item} answers={answers} save={save} />
         <Submit
+          key={item.id}
           id={item.id}
           choices={answers[item.id]}
           back={(msg, removed) => {
@@ -649,6 +664,24 @@ function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: 
         {pub.state}。斜線代表暫無資料。
         {Object.keys(answers).length > 0 && '「我」是本頁選項，只有送出才列入統計。'}
       </p>
+      {live && <details className="evidence">
+        <summary>撤回先前的觀察</summary>
+        <label>查詢本瀏覽器曾送出的媒體（含榜外）
+          <select value={withdraw} onChange={e=>choose(e.target.value)}>
+            <option value="">請選擇媒體</option>
+            {ALL_MEDIA.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>
+        {withdraw && <Submit key={withdraw} id={withdraw} withdrawOnly back={(msg,removed)=>{
+          choose('')
+          notify(msg)
+          if (removed) record(prev=>setAnswer(prev,withdraw,[]))
+        }} />}
+      </details>}
+      {!!all.length && <>
+      {live && ranking && <p className="selection-note">
+        <a href="#sources">網站雷達 {ranking.month.slice(0,4)} 年 {Number(ranking.month.slice(4))} 月新聞前 30 名 · 比對文章與頻道 ↗</a>
+      </p>}
       <section className="board compare" aria-label="讀者即時觀察">
         <div className="duo">
           {pair.map((m, i) => {
@@ -660,7 +693,10 @@ function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: 
                   <select
                     aria-label={'媒體 ' + (i + 1)}
                     value={m?.id ?? ''}
-                    onChange={(e) => (i ? right : left)(e.target.value)}
+                    onChange={(e) => {
+                      left(i ? a : e.target.value)
+                      right(i ? e.target.value : b)
+                    }}
                   >
                     {!m && <option value="">請選擇媒體</option>}
                     {all
@@ -753,6 +789,7 @@ function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: 
             disabled={m.id === a}
             aria-pressed={m.id === b}
             onClick={() => {
+              left(a)
               right(m.id)
               window.scrollTo(0, 0)
             }}
@@ -762,6 +799,7 @@ function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: 
           </button>
         ))}
       </div>
+      </>}
     </>
   )
 }
@@ -927,7 +965,7 @@ function App() {
       return false
     }
   })
-  const tab = hash.startsWith('#/contribute/') || hash === '#friends' ? 0 : hash === '#map' ? 2 : 1
+  const tab = hash.startsWith('#/contribute/') || hash === '#friends' ? 0 : hash === '#map' ? 2 : live && hash === '#sources' ? 3 : 1
   useEffect(() => {
     function route() {
       const previous = live && previousPath(location.hash)
@@ -955,12 +993,12 @@ function App() {
     }
   }, [period])
   useEffect(() => title(tabs[tab]), [tab])
-  const [focus, focusOn] = useState({ id: '' })
+  const [focus, focusOn] = useState<{id:string; annotate?:boolean}>({ id: '' })
   const [initial] = useState(() => loadDraft(period))
   const [answers, save] = useState<Answers>(initial?.answers ?? {})
   const [keep, retain] = useState(!!initial)
   const [fault, storageError] = useState(false)
-  const [roster, updateRoster] = useState(initial?.ids ?? defaultIds)
+  const [roster, updateRoster] = useState(initial?.ids ?? (live ? [] : defaultIds))
   useEffect(() => {
     try {
       if (keep) sessionStorage.setItem(draftKey, JSON.stringify({ period, answers, ids: roster }))
@@ -978,7 +1016,8 @@ function App() {
   const catalog = dir.data ? dir.media : known
   // The roster and card parser use the same stable labels even if the
   // directory is temporarily offline or changes a display name mid-round.
-  const all = ALL_MEDIA.map((m) => ({
+  const ranked = dir.data?.ranking ? dir.media.flatMap(item=>ALL_MEDIA.filter(m=>m.id===item.id)) : []
+  const all = (live ? ranked : ALL_MEDIA).map((m) => ({
     version: catalog.find((item) => item.id === m.id)?.version,
     ...m,
     count: dir.data?.media.find((r) => r.id === m.id)?.last24h ?? null,
@@ -1010,6 +1049,7 @@ function App() {
           <small>{time && '篇數 · 台北 ' + time + ' 更新'}</small>
         </div>
       </header>
+      <Directory.Provider value={dir}>
       <main className="wrap">
         {expired && tab === 0 && (
           <p role="status">
@@ -1019,16 +1059,17 @@ function App() {
         )}
         {dir.error && (
           <p role="alert">
-            篇數暫時讀不到，仍可比較或撤回觀察。<button onClick={dir.retry}>重試</button>
+            {live ? '本期名單暫時讀不到，仍可撤回觀察。' : '篇數暫時讀不到，仍可比較或撤回觀察。'}<button onClick={dir.retry}>重試</button>
           </p>
         )}
+        {live && !dir.error && !all.length && <p role="status">正在核對本期新聞網站名單…</p>}
         {history && (
           <div hidden={tab !== 0}>
             <HistoryComparison {...history} period={period} close={() => recover(undefined)} />
           </div>
         )}
         <div hidden={tab !== 0 || !!history} key={invitation + ':' + period}>
-          <Friends
+          {!!all.length && <Friends
             recover={recover}
             all={all}
             period={period}
@@ -1039,15 +1080,15 @@ function App() {
             keep={keep}
             retain={retain}
             fault={fault}
-          />
+          />}
         </div>
         <div hidden={tab !== 1}>
           <Readers key={period} all={all} answers={answers} save={save} focus={focus} />
         </div>
         <div hidden={tab !== 2}>
-          {!dir.data && !dir.error && <p>正在讀取最新篇數…</p>}
-          {dir.data && (
-            <MapView
+          {!live && !dir.data && !dir.error && <p>正在讀取最新篇數…</p>}
+          {dir.data && !!all.length && (
+            <MapView key={dir.data.ranking?.version}
               all={all}
               time={time}
               open={(id) => {
@@ -1057,14 +1098,20 @@ function App() {
             />
           )}
         </div>
-        {tab !== 2 && <p className="draft-note">朋友對照和讀者觀察共用本頁選項。已送出的回覆需另行撤回。</p>}
+        {tab === 3 && dir.data?.ranking && <div className="insights live-sources">
+          <h1>來源對照</h1>
+          <p><a href="/previous/#/insights">查詢各頻道指定日期的影片與新聞收錄量 ↗</a></p>
+          <Traffic onMedia={id=>{focusOn({id,annotate:true}); location.hash='#readers'}} />
+        </div>}
+        {tab < 2 && <p className="draft-note">朋友對照和讀者觀察共用本頁選項。已送出的回覆需另行撤回。</p>}
         <footer>
-          {tab !== 2 && <span>觀察期間　{period}</span>}
+          {tab < 2 && <span>觀察期間　{period}</span>}
           <span>{!live && '私人試用 · '}只有按下送出的觀察會計入統計</span>
           {live && <a href="/previous/#/contribute">舊版帳號與撤回紀錄</a>}
           <span>篇數來源　新文易數 {time}</span>
         </footer>
       </main>
+      </Directory.Provider>
     </>
   )
 }
