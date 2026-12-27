@@ -16,7 +16,8 @@
     "preview": "vite preview",
     "test": "vitest run tests",
     "test:e2e": "playwright test",
-    "server": "node server/start.ts"
+    "server": "node server/start.ts",
+    "build:lab": "tsc --noEmit && vite build --mode lab"
   },
   "dependencies": {
     "lucide-react": "^1.96.0",
