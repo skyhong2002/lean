@@ -43,3 +43,53 @@ it('榜外來源只可透過新文易數核對過的圖示路徑讀取，不加�
     await app.close()
   }
 })
+
+it('有影頭像須符合核對的頻道、YouTube ID、固定路徑和圖檔版本', async () => {
+  const png = Buffer.from('89504e470d0a1a0a', 'hex')
+  const revision = createHash('sha256').update(png).digest('hex')
+  const youtubeId = 'UCIU8ha-NHmLjtUwU7dFiXUA'
+  const url = '/media/channels/1635/'+revision+'.png'
+  const channel = {id:1635, youtubeId, avatar:{revision,url}}
+  const request = fetch
+  let row = channel
+  let bytes = png
+  const upstream = vi.fn(async (target: URL) => {
+    if (target.pathname==='/api/v1/channels') return Response.json({data:{rows:[row]}})
+    return new Response(bytes,{headers:{'Content-Type':'image/png'}})
+  })
+  vi.stubGlobal('fetch',upstream)
+  const now = Date.now()
+  const clock = vi.spyOn(Date,'now').mockReturnValue(now)
+  const app = createApp({origin:'http://localhost',database:':memory:',key:randomBytes(32),mediaOrigin:'https://tag.example'})
+  try {
+    await new Promise<void>(resolve=>app.server.listen(0,'127.0.0.1',resolve))
+    const address = app.server.address()
+    if (!address || typeof address==='string') throw Error()
+    const get = (id='1635') => request('http://127.0.0.1:'+address.port+'/media/channels/'+id+'.png')
+    expect((await get('99999999')).status).toBe(404)
+    expect(upstream).not.toHaveBeenCalled()
+    for (const response of await Promise.all([get(),get()])) {
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('image/png')
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(png)
+    }
+    expect(upstream.mock.calls.map(([target])=>target.href)).toEqual([
+      'https://youtube.observe.tw/api/v1/channels?q='+youtubeId+'&limit=1', 'https://youtube.observe.tw'+url,
+    ])
+    for (const invalid of [{...channel,id:39},{...channel,youtubeId:'different'},
+        {...channel,avatar:{revision,url:'https://other.example'+url}}]) {
+      clock.mockReturnValue(Date.now()+86_400_000)
+      row = invalid
+      expect((await get()).status).toBe(404)
+    }
+    expect(upstream).toHaveBeenCalledTimes(5)
+    row = channel
+    bytes = Buffer.concat([png,Buffer.from('changed')])
+    clock.mockReturnValue(Date.now()+86_400_000)
+    expect((await get()).status).toBe(404)
+  } finally {
+    clock.mockRestore()
+    vi.unstubAllGlobals()
+    await app.close()
+  }
+})

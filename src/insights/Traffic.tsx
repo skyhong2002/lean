@@ -16,6 +16,14 @@ const stamp = new Intl.DateTimeFormat('zh-TW', {
 })
 const normalize = (value:string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g,'').replaceAll('臺','台')
 
+function ChannelMark({ id, title }: { id: string; title: string }) {
+  const [failed, setFailed] = useState(false)
+  return <span className="media-mark" aria-hidden="true" data-short={Array.from(title).slice(0,2).join('')}>
+    {!failed && <img src={`/media/channels/${encodeURIComponent(id)}.png`} loading="lazy" alt=""
+      width={24} height={24} onError={()=>setFailed(true)} />}
+  </span>
+}
+
 export function Traffic({onMedia, initialQuery = ''}: {onMedia?: (id:string)=>void; initialQuery?: string}) {
   const { media, data } = useMedia()
   const [query,setQuery] = useState(initialQuery)
@@ -68,13 +76,17 @@ export function Traffic({onMedia, initialQuery = ''}: {onMedia?: (id:string)=>vo
             </td>
             <td className="source-articles"><span>新文易數</span>
               {tagId ? <div>
-                <a href={`https://tag.observe.tw/media/${encodeURIComponent(tagId)}/?hours=24`} {...external}>{item?.name ?? tagId}</a>
+                <a href={`https://tag.observe.tw/media/${encodeURIComponent(tagId)}/?hours=24`} {...external}>
+                  {item && <MediaMark media={item}/>}{item?.name ?? tagId}
+                </a>
                 <small><span>近 24 小時 </span>{volume == null ? '篇數暫缺' : volume.toLocaleString('zh-TW')+' 篇'}</small>
               </div> : <small>尚未核對</small>}
             </td>
             <td className="source-channels"><span>有影頻道</span>
               <div>{channels.length ? channels.map(channel=>
-                <a key={channel.id} href={`https://youtube.observe.tw/channels/${channel.id}`} {...external}>{channel.title}</a>
+                <a key={channel.id} href={`https://youtube.observe.tw/channels/${channel.id}`} {...external}>
+                  <ChannelMark id={channel.id} title={channel.title}/>{channel.title}
+                </a>
               ) : <small>尚無已核對頻道</small>}</div>
             </td>
             {onMedia && <td className="source-action">{item
