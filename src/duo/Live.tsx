@@ -1,10 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Radio } from 'lucide-react'
 import { observationPeriod, type Media } from '../model'
 import { labels, type Ratings } from './scale'
 import { Logo } from './Logo'
 
 const key = 'lean.duo.v1.receipt'
+// Same-origin tabs share a receipt, never drafts or consent. Send only a
+// refresh signal. Each recipient checks its own outlet with the server.
+function channel() {
+  try {
+    return new BroadcastChannel('lean.duo.v1.refresh')
+  } catch {
+    return null
+  }
+}
+const updates = channel()
+// BroadcastChannel does not notify its sender. The current view may have
+// remounted while the previous view was waiting for a POST to finish.
+const localUpdates = new EventTarget()
+
 function receipt() {
   const existing = localStorage.getItem(key)
   if (existing) return existing
@@ -23,6 +37,8 @@ export function Live({ item, period, answer, edit, pick }: Props) {
   const [sending, send] = useState(false)
   const [message, tell] = useState('')
   const [attempt, retry] = useState(0)
+  const [revision, refresh] = useState(0)
+  const generation = useRef(0)
   const [agree, consent] = useState(false)
   const { id, name } = item
   const [expired, setExpired] = useState(period !== observationPeriod())
@@ -51,6 +67,28 @@ export function Live({ item, period, answer, edit, pick }: Props) {
     return () => events.close()
   }, [attempt])
   useEffect(() => {
+    function invalidate() {
+      generation.current++
+      setMine(undefined)
+      consent(false)
+      tell('')
+      refresh(generation.current)
+    }
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted) invalidate()
+    }
+    localUpdates.addEventListener('change', invalidate)
+    updates?.addEventListener('message', invalidate)
+    if (!updates) window.addEventListener('focus', invalidate)
+    window.addEventListener('pageshow', restored)
+    return () => {
+      localUpdates.removeEventListener('change', invalidate)
+      updates?.removeEventListener('message', invalidate)
+      if (!updates) window.removeEventListener('focus', invalidate)
+      window.removeEventListener('pageshow', restored)
+    }
+  }, [])
+  useEffect(() => {
     const controller = new AbortController()
     async function check() {
       try {
@@ -65,17 +103,20 @@ export function Live({ item, period, answer, edit, pick }: Props) {
         })
         if (!res.ok) throw Error()
         const data = await res.json()
-        if (!controller.signal.aborted) setMine(data.current === true)
+        if (!controller.signal.aborted && generation.current === revision) setMine(data.current === true)
       } catch {
-        if (!controller.signal.aborted) tell('無法確認先前回覆，請檢查連線與瀏覽器儲存權限。')
+        if (!controller.signal.aborted && generation.current === revision)
+          tell('無法確認先前回覆，請檢查連線與瀏覽器儲存權限。')
       }
     }
     void check()
     return () => controller.abort()
-  }, [id, attempt])
+  }, [id, attempt, revision])
   const counts = reports?.find((row) => row.period === period && row.id === id)?.counts ?? [0, 0, 0, 0, 0]
   const total = counts.reduce((n, k) => n + k, 0)
   async function submit(remove: boolean) {
+    const started = generation.current
+    let result = ''
     send(true)
     tell('')
     try {
@@ -100,17 +141,19 @@ export function Live({ item, period, answer, edit, pick }: Props) {
         }),
       })
       if (!res.ok) throw Error()
-      setMine(!remove)
-      consent(false)
-      tell(remove ? '已撤回。你的本頁草稿仍保留。' : '已計入本期分布。改答後，請再確認一次更新。')
+      if (generation.current === started)
+        result = remove ? '已撤回。你的本頁草稿仍保留。' : '已計入本期分布。改答後，請再確認一次更新。'
     } catch {
-      setMine(undefined)
-      tell(
+      result =
         period !== observationPeriod()
           ? '已跨日，請先保留圖卡，再重新開啟新一輪。仍可撤回。'
-          : '無法確認送出結果。請重新連線查詢，再決定是否重試。',
-      )
+          : '無法確認送出結果。已重新查詢是否有回覆，請確認後再決定是否重試。'
     } finally {
+      // A lost response does not mean the write failed. Ask again even
+      // after a timeout, without resending the answer or reusing consent.
+      localUpdates.dispatchEvent(new Event('change'))
+      updates?.postMessage(null)
+      tell(result)
       send(false)
     }
   }

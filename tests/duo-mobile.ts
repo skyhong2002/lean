@@ -1,7 +1,8 @@
 // Run after "vite build --mode duo". No production network or participant data.
+import AxeBuilder from '@axe-core/playwright'
 import { chromium } from '@playwright/test'
 import { strict as assert } from 'node:assert'
-import { once } from 'node:events'
+import { once, EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { createReaderServer } from '../server/readerApi.ts'
 import { duoStore } from '../server/duoStore.ts'
@@ -30,7 +31,7 @@ const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL 
 const errors: string[] = []
 let writes = 0
 async function open(width: number, hash = '') {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     locale: 'zh-TW',
     viewport: { width, height: 844 },
     hasTouch: true,
@@ -38,9 +39,10 @@ async function open(width: number, hash = '') {
     reducedMotion: 'reduce',
     extraHTTPHeaders: { 'Tailscale-User-Login': owner },
   })
+  const page = await context.newPage()
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(6000)
-  await page.route('**/*', async (route) => {
+  await context.route('**/*', async (route) => {
     const req = route.request()
     if (!req.url().startsWith(url)) {
       errors.push('outside request')
@@ -58,8 +60,18 @@ async function open(width: number, hash = '') {
 }
 const button = (page: Awaited<ReturnType<typeof open>>, name: string) =>
   page.getByRole('button', { name, exact: true })
+async function audit(page: Awaited<ReturnType<typeof open>>) {
+  const report = await new AxeBuilder({ page })
+    .withRules(['color-contrast', 'label-content-name-mismatch'])
+    .analyze()
+  assert.deepEqual(
+    report.violations.map(({ id, nodes }) => [id, nodes.map((n) => n.target)]),
+    [],
+  )
+}
 try {
   const partial = await open(390, '#wall')
+  await audit(partial)
   const row = partial.locator('.sb-row').nth(3)
   await row.evaluate((el) => {
     el.parentElement!.scrollTop = (el as HTMLElement).offsetTop + 32
@@ -70,9 +82,10 @@ try {
   assert.equal(await row.getAttribute('data-position'), '3')
   await button(partial, '復原').tap()
   assert.equal(await partial.locator('.sb-row[data-position]').count(), 0)
-  await partial.close()
+  await partial.context().close()
   console.log('One tap on a partially visible row only edits that row, one undo clears it')
   const a = await open(390)
+  await audit(a)
   await button(a, '傳空白邀請').tap()
   const link = await a.getByLabel('空白名單連結').inputValue()
   assert.equal(link, url + '#pair/cna,pts,udn')
@@ -109,10 +122,21 @@ try {
     await page.locator('dialog .pl-pick').first().tap()
     await page.getByText('還沒有人填這一家').waitFor()
   }
+  const sibling = await a.context().newPage()
+  sibling.setDefaultTimeout(5000)
+  await sibling.goto(url + '#live')
+  await button(sibling, '我來填').tap()
+  await sibling.getByRole('radio').nth(2).tap()
+  await sibling.getByRole('checkbox').check()
+  assert.equal(await button(sibling, '送出一份').isEnabled(), true)
   assert.equal(await button(a, '送出一份').isDisabled(), true)
   await a.getByRole('checkbox').check()
   await button(a, '送出一份').tap()
   await b.getByText('這一期有 1 份觀察').waitFor()
+  await button(sibling, '撤回這家').waitFor()
+  assert.equal(await button(b, '撤回這家').count(), 0)
+  assert.equal(await sibling.getByRole('checkbox').isChecked(), false)
+  await sibling.getByRole('checkbox').check()
   assert.deepEqual(store.read()[0].counts, [0, 0, 0, 0, 1])
   await button(a, '改答').tap()
   await a.getByRole('radio').nth(1).tap()
@@ -120,15 +144,82 @@ try {
   await button(a, '更新一份').tap()
   await b.locator('.bar').nth(1).getByText('1', { exact: true }).waitFor()
   assert.deepEqual(store.read()[0].counts, [0, 1, 0, 0, 0])
+  await sibling.locator('.bar').nth(1).getByText('1', { exact: true }).waitFor()
+  await sibling.locator('input[type=checkbox]:not(:checked)').waitFor()
+  assert.equal(await button(sibling, '更新一份').isDisabled(), true)
   await a.reload()
   await button(a, '即時分布').tap()
   await button(a, '撤回這家').tap()
   await b.getByText('還沒有人填這一家').waitFor()
+  await sibling.getByText('還沒有人填這一家').waitFor()
+  await button(sibling, '撤回這家').waitFor({ state: 'hidden' })
+  await button(sibling, '送出一份').waitFor()
+  assert.equal(await button(sibling, '送出一份').isDisabled(), true)
+  await sibling.close()
   assert.deepEqual(store.read(), [])
   assert.equal(writes, 3)
   console.log('First opt-in live in second context, edit replaces, reload and withdrawal, no remaining data')
-  await a.close()
-  await b.close()
+  await a.context().close()
+  await b.context().close()
+  // A POST can reach the server even when its response never arrives.
+  const tab = await open(390, '#live')
+  await button(tab, '我來填').tap()
+  await tab.getByRole('radio').nth(2).tap()
+  const peer = await tab.context().newPage()
+  peer.setDefaultTimeout(5000)
+  await peer.goto(url + '#live')
+  await button(peer, '我來填').tap()
+  await peer.getByRole('radio').nth(3).tap()
+  await peer.getByRole('checkbox').check()
+  const gate = new EventEmitter()
+  let mode = 'lost'
+  await tab.route('**/api/readers', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const lost = mode === 'lost'
+    if (!lost) await once(gate, 'release')
+    writes++
+    const response = await route.fetch({ headers: { ...route.request().headers(), origin }, maxRedirects: 0 })
+    assert.equal(response.status(), 204)
+    if (!lost) return route.fulfill({ response })
+    await once(gate, 'release')
+    return route.abort()
+  })
+  await tab.getByRole('checkbox').check()
+  await button(tab, '送出一份').tap()
+  await peer.getByText('這一期有 1 份觀察').waitFor()
+  await button(peer, '送出一份').tap()
+  await tab.locator('.bar').nth(3).getByText('1', { exact: true }).waitFor()
+  await button(tab, '撤回這家').waitFor()
+  await peer.getByRole('checkbox').check()
+  gate.emit('release')
+  await peer.locator('input[type=checkbox]:not(:checked)').waitFor()
+  await button(tab, '撤回這家').waitFor()
+  assert.equal(await tab.getByRole('checkbox').isChecked(), false)
+  assert.equal(writes, 5)
+  // Switch away and remount Live before a withdrawal reaches the server.
+  mode = 'delayed'
+  // Deliver the remount deterministically before the real 8s request deadline,
+  // independent of touch animations and background-tab throttling.
+  await tab.bringToFront()
+  const completed = tab.waitForResponse((res) => res.request().method() === 'POST')
+  const posted = tab.waitForRequest((req) => req.method() === 'POST')
+  await button(tab, '撤回這家').tap()
+  await posted
+  await button(tab, '我的光譜').evaluate((el) => (el as HTMLElement).click())
+  await button(tab, '即時分布').evaluate((el) => (el as HTMLElement).click())
+  await button(tab, '撤回這家').waitFor()
+  await tab.getByRole('checkbox').evaluate((el) => (el as HTMLInputElement).click())
+  assert.equal(await tab.getByRole('checkbox').isChecked(), true)
+  gate.emit('release')
+  assert.equal((await completed).status(), 204)
+  await tab.getByText('還沒有人填這一家').waitFor()
+  await button(tab, '撤回這家').waitFor({ state: 'hidden' })
+  await button(peer, '撤回這家').waitFor({ state: 'hidden' })
+  assert.equal(await tab.getByRole('checkbox').isChecked(), false)
+  assert.deepEqual(store.read(), [])
+  assert.equal(writes, 6)
+  console.log('Late failed response and delayed withdrawal after remount recheck without replaying consent')
+  await tab.context().close()
   for (const width of [320, 375, 390, 414, 430, 1366, 1440, 1536]) {
     const page = await open(width)
     const check = async () =>
@@ -177,10 +268,10 @@ try {
     await page.locator('.sb-row').first().getByText('稍偏綠').waitFor()
     await button(page, '即時分布').tap()
     await check()
-    await page.close()
+    await page.context().close()
     console.log(width, 'touch, auto advance, undo, 61, board, distribution, width OK')
   }
-  assert.equal(writes, 3)
+  assert.equal(writes, 6)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

@@ -67,7 +67,7 @@ function Row({ outlet, answer, index, current, rate, news, select }: RowProps) {
   return (
     <div className="sb-row" data-current={current} data-position={shown}>
       <div className="sb-info">
-        <button type="button" className="sb-news" onClick={() => news(id)} aria-label={'看' + name + '的報導'}>
+        <button type="button" className="sb-news" onClick={() => news(id)} aria-label={name + '，看報導'}>
           <b>{name}</b>
           <Newspaper size={15} aria-hidden />
         </button>

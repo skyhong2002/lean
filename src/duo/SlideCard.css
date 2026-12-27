@@ -1,7 +1,7 @@
 .slide-play {
   container-type: inline-size;
   --slide-blue: #2762c2;
-  --slide-green: #138859;
+  --slide-green: #107b50;
   --slide-accent: var(--brand);
 }
 .slide-play[data-value='0'],
