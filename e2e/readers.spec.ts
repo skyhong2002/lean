@@ -20,7 +20,7 @@ test('live comparisons, new invitations and evidence use the same ranked publish
   const {directory} = await import('../server/media')
   const {ALL_MEDIA} = await import('../src/catalog')
   const stamp = new Date().toISOString()
-  const media = ALL_MEDIA.map(({id,name,url})=>({media:id,title:name,icon:'',last24h:1,sourceKind:'publisher',
+  const media = ALL_MEDIA.map(({id,name,url})=>({media:id,title:name,icon:'https://tag.observe.tw/favicons/'+id+'.png?v=1234567890ab',last24h:1,sourceKind:'publisher',
     tagDomains:[new URL(url).hostname.replace(/^www\./,'')]}))
   const sites = ['tw.news.yahoo.com','setn.com','udn.com'].map((domain,i)=>({
     rank:i+1,domain,name:domain,taiwanVisits:10-i,taiwanBasis:'measured',
@@ -67,7 +67,9 @@ test('live comparisons, new invitations and evidence use the same ranked publish
   await page.getByRole('button',{name:'只留在本頁'}).click()
 
   await page.setViewportSize({width:390,height:844})
-  await expect(page.locator('.outlet-cloud button').first()).toBeInViewport()
+  const firstLogo = page.locator('.outlet-cloud button').first().locator('img')
+  await expect(firstLogo).toBeInViewport()
+  await expect(firstLogo).toHaveJSProperty('naturalWidth',192)
   await page.locator('.live-skip').focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
