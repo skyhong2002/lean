@@ -6,7 +6,7 @@ import AxeBuilder from '@axe-core/playwright'
 // The expanded catalog and writes are only exercised against the isolated Playwright app.
 async function directory(page:Page) {
   expect(new URL(test.info().project.use.baseURL!).hostname).toBe('127.0.0.1')
-  const rows = ALL_MEDIA.map(({id,name},i)=>({id,name,version:null,last24h:i}))
+  const rows = ALL_MEDIA.map(({id,name},i)=>({id,name,version:null,last24h:id==='musou' ? 100 : i}))
   let missing = ''
   await page.route('**/api/me',route=>route.fulfill({json:{user:null,google:false,media:true}}))
   await page.route('**/api/media',route=>route.fulfill({json:{
@@ -361,11 +361,13 @@ test('old saved drafts clearly show their submission period closed on the contri
   const period=observationPeriod(new Date(Date.now()-86400000))
   await page.route('**/api/me',route=>route.fulfill({json:{...signedIn,media:false}}))
   await page.route('**/api/history',route=>route.fulfill({json:{
-    rows:[{id:'previous',createdAt:new Date().toISOString(),period,answers:{cna:['blue']}}],
+    rows:[{id:'previous',createdAt:new Date().toISOString(),period,answers:{cna:['blue'],musou:['green']}}],
   }}))
   await page.goto('/')
   await page.getByRole('button',{name:'帳號，讀者'}).click()
   await page.getByRole('button',{name:'作答紀錄'}).click()
+  await page.locator('.account-records summary').click()
+  await expect(page.locator('.account-records')).toContainText('沃草（本期名單外）')
   await page.getByRole('button',{name:'載入作答'}).click()
   await expect(page.locator('.opt-in')).toContainText('本期未開放')
   await page.getByRole('button',{name:'貢獻',exact:true}).click()

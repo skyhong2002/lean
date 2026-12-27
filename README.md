@@ -8,6 +8,7 @@ Lean 是 Come Out 的媒體認知專案。我們想讓每個人描述自己在�
 
 - [朋友對照](https://lean.comeout.tw/#friends)讓兩個人各自作答。先傳只有媒體名單的邀請，再交換各自選擇分享的文字卡。
 - [媒體地圖](https://lean.comeout.tw/#map)以面積呈現近 24 小時新聞收錄量。點選媒體可以回到讀者觀察。
+- [來源對照](https://lean.comeout.tw/#sources)依網站雷達新聞前 30 名，並列各站台灣月造訪估算、新文易數文章與有影頻道。可依媒體、網域或頻道搜尋，或開啟[來源清單 JSON](https://lean.comeout.tw/api/media)。
 - [舊版帳號與紀錄](https://lean.comeout.tw/previous/#/contribute)保留原來的登入、查閱、刪除與撤回功能。舊版回答不會轉入即時統計。
 
 [各里程碑功能與待驗證項目](docs/milestones.md) · [資料來源與使用界線](docs/data-sources.md)
@@ -47,7 +48,7 @@ npm run dev
 
 ### 媒體圖示
 
-正式站從[新文易數](https://tag.observe.tw/api/v1/media-stats)讀取本期名單中最多 56 家媒體的名稱、圖示版本及全站近 24 小時統計。開啟網站、切回及使用期間每分鐘更新，頁尾標示上游資料時間。缺圖時顯示簡稱。詳見[網站說明](https://lean.comeout.tw/method/)。預設離線版使用簡稱。第三方圖示不放入 Git 或分享圖卡。
+正式站每小時查詢[網站雷達新聞排行](https://site.observe.tw/api/v1/rankings?topic=新聞&exclude=非台灣)，依台灣月造訪估算取前 30 個網站。另從[新文易數](https://tag.observe.tw/api/v1/media-stats)讀取對應品牌名稱、圖示版本及全站近 24 小時統計。開啟網站、切回及使用期間每分鐘更新，頁尾標示上游資料時間。缺圖時顯示簡稱。詳見[網站說明](https://lean.comeout.tw/method/)。預設離線版使用簡稱。第三方圖示不放入 Git 或分享圖卡。
 
 若有可供本機試用的 PNG，可按[媒體代碼](src/catalog.ts)命名，例如 `private/media-icons/cna.png`，每張上限 256 KiB。執行 `npm run build:icons` 後，直接開啟 `private/preview/index.html`。圖示已內嵌，缺圖或無法解碼時會顯示簡稱。
 

@@ -1,3 +1,4 @@
+import { ALL_MEDIA } from './catalog'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowRight, History, LogOut, RefreshCw, Settings, Trash2 } from 'lucide-react'
 import { api, type Saved, type User } from './api'
@@ -266,7 +267,8 @@ function HistoryPage({ onNavigate, onRestore, hasDraft }: AccountProps) {
     {rows.length > 0 && !MEDIA.length && <DirectoryStatus/>}
     <ul className="account-records">
       {rows.map(row => {
-        const { answered, skipped } = summary(MEDIA, row.answers)
+        const archived = ALL_MEDIA.filter(item => row.answers[item.id] && !MEDIA.some(m=>m.id===item.id))
+        const { answered, skipped } = summary([...MEDIA,...archived], row.answers)
         const date = savedTime.format(new Date(row.createdAt))
         return <li className="flow-panel account-panel" key={row.id}>
           <div className="account-row">
@@ -284,14 +286,14 @@ function HistoryPage({ onNavigate, onRestore, hasDraft }: AccountProps) {
               </button>
             </div>
           </div>
-          {MEDIA.length > 0 && <details>
+          <details>
             <summary>已答 {answered.length} 家，略過 {skipped.length} 家</summary>
             <dl>{[...answered, ...skipped].map(media =>
               <div key={media.id}>
-                <dt>{media.name}</dt>
+                <dt>{media.name}{!!MEDIA.length && archived.includes(media) && '（本期名單外）'}</dt>
                 <dd>{answerLabels(row.answers[media.id]).join('、') || '略過'}</dd>
               </div>)}</dl>
-          </details>}
+          </details>
         </li>
       })}
     </ul>

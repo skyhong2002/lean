@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
+import { loadRanking, type Ranking } from './ranking.ts'
+import { matchSources } from './roster.ts'
 import { ALL_MEDIA } from '../src/catalog.ts'
 
-type Entry = { media: string; title: string; icon: string; last24h:number }
+type Entry = { media: string; tagDomains?: string[]; sourceKind?: string; status?: string; title: string; icon: string; last24h:number }
 type Stats = {
   generatedAt: string
   totals: { last24h: number; publishingMedia24h: number }
@@ -11,7 +13,7 @@ type Stats = {
 
 // Only expose the public fields needed by Lean. In particular, never forward
 // political classifications, user headers, or arbitrary URLs.
-export function directory(source: Stats, now = Date.now()) {
+export function directory(source: Stats, now = Date.now(), ranking?: Ranking) {
   if (typeof source.generatedAt !== 'string') throw Error('Invalid timestamp')
   const age = now - Date.parse(source.generatedAt)
   const { last24h, publishingMedia24h } = source.totals
@@ -22,19 +24,22 @@ export function directory(source: Stats, now = Date.now()) {
   for (const row of source.media) {
     if (typeof row?.media === 'string') rows.set(row.media, rows.has(row.media) ? null : row)
   }
-  const media = ALL_MEDIA.flatMap(({id}) => {
+  const roster = ranking && matchSources(ranking,source.media)
+  const ids = roster ? roster.sites.flatMap(site => site.tagId ? [site.tagId] : []) : ALL_MEDIA.map(item => item.id)
+  const media = ids.flatMap(id => {
     const row = rows.get(id)
     if (!row || typeof row.title !== 'string' || !row.title.trim() || row.title.length > 60) return []
     const path = 'https://tag.observe.tw/favicons/' + id + '.png?v='
     const version = typeof row.icon === 'string' && row.icon.startsWith(path) ? row.icon.slice(path.length) : ''
-    const last24h = Number.isSafeInteger(row.last24h) && row.last24h >= 0 ? row.last24h : null
+    const last24h = !['failing','disabled'].includes(row.status ?? '') && Number.isSafeInteger(row.last24h) && row.last24h >= 0 ? row.last24h : null
     return [{ id, name: row.title.trim(), last24h, version: /^[0-9a-f]{12}$/.test(version) ? version : null }]
   })
   if (!media.length) throw Error('No matching media')
-  return {generatedAt:source.generatedAt, fetchedAt:new Date(now).toISOString(), last24h, publishingMedia24h, media}
+  return {ranking:roster, generatedAt:source.generatedAt, fetchedAt:new Date(now).toISOString(), last24h, publishingMedia24h, media}
 }
 
 export function loadDirectory(origin: string) {
+  const getRanking = loadRanking()
   let pending: Promise<ReturnType<typeof directory>> | undefined
   let expires = 0
   async function read(signal: AbortSignal): Promise<Stats> {
@@ -42,7 +47,7 @@ export function loadDirectory(origin: string) {
     if (!res.ok) throw Error('Media source unavailable')
     return res.json()
   }
-  async function load() {
+  async function getStats() {
     const signal = AbortSignal.timeout(5000)
     let stats = await read(signal)
     // The first read after an idle period triggers a background refresh at tag.
@@ -50,7 +55,11 @@ export function loadDirectory(origin: string) {
       await delay(1400)
       stats = await read(signal)
     }
-    return directory(stats)
+    return stats
+  }
+  async function load() {
+    const [stats, ranking] = await Promise.all([getStats(),getRanking()])
+    return directory(stats,Date.now(),ranking)
   }
   return () => {
     if (!pending || Date.now() >= expires) {

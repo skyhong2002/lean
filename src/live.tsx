@@ -9,7 +9,10 @@ function readCatalog(data: Feed) {
   if (!Number.isFinite(Date.parse(data.generatedAt)) ||
       ![data.last24h, data.publishingMedia24h].every(n => Number.isSafeInteger(n) && n >= 0)) throw Error()
   const rows = new Map(data.media.map(row => [row.id, row]))
-  const media = ALL_MEDIA.flatMap(item => {
+  const catalog = new Map(ALL_MEDIA.map(item => [item.id,item]))
+  const ordered = data.ranking ? data.media.map(row=>catalog.get(row.id)) : ALL_MEDIA
+  const media = ordered.flatMap(item => {
+    if (!item) return []
     const row = rows.get(item.id)
     if (!row?.name) return []
     const aliases = [...new Set([item.name,...item.aliases])].filter(alias => alias !== row.name)
@@ -79,6 +82,6 @@ export function useMedia() { return useContext(Directory)! }
 export function DirectoryStatus() {
   const {error,retry} = useMedia()
   return <div className="directory-status" role="status">
-    {error ? <>暫時無法取得新文易數的最新資料。<button className="btn" onClick={retry}>重新讀取</button></> : '正在讀取新文易數的媒體資料…'}
+    {error ? <>暫時無法取得新文易數的最新資料或網站雷達排行。<button className="btn" onClick={retry}>重新讀取</button></> : '正在核對網站雷達與新文易數的媒體資料…'}
   </div>
 }

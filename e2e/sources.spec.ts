@@ -39,3 +39,38 @@ test('品牌改名後仍能依顯示名稱找報導，來源時間和過期事�
     await expect(page.getByRole('link', { name: /測試交通報導/ })).toHaveAttribute('href', article.url)
   }
 })
+
+test('news ranks govern the dashboard, contributions and grouped source links',async({page})=>{
+  const {rankedChannels} = await import('../src/insights/rankedChannels')
+  const {ALL_MEDIA} = await import('../src/catalog')
+  const generatedAt = new Date().toISOString()
+  const sites = ['tw.news.yahoo.com','setn.com','udn.com'].map((domain,i)=>({
+    rank:i+1,domain,name:domain,taiwanVisits:15-i,taiwanBasis:'measured',
+  }))
+  const media = ALL_MEDIA.map(({id,name,url},i)=>({media:id,title:name,icon:'',last24h:i,sourceKind:'publisher',
+    tagDomains:[new URL(url).hostname.replace(/^www\./,'')]}))
+  const data = directory({generatedAt,totals:{last24h:500,publishingMedia24h:48},media},Date.now(),
+    {month:'202611',fetchedAt:generatedAt,sites})
+  await page.route('**/api/me',route=>route.fulfill({json:{user:null,google:false,media:true}}))
+  await page.route('**/api/media',route=>route.fulfill({json:{...data,validFor:240000}}))
+  await page.goto('/')
+  await expect(page.locator('.home-result-row')).toHaveCount(3)
+  await expect(page.locator('.home-result-row').first()).toContainText('Yahoo新聞')
+  await expect(page.locator('.home-result-row').nth(1)).toContainText('三立新聞網')
+  await page.getByRole('button',{name:/文章與頻道對照/}).click()
+  const table = page.locator('.source-table')
+  await expect(table.locator('tbody tr')).toHaveCount(3)
+  await expect(table.locator('tbody tr').first()).toContainText('尚無已核對頻道')
+  await page.getByLabel('搜尋媒體、網域或頻道').fill('SETN')
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(table.locator('.source-channels a')).toHaveCount(rankedChannels['setn.com'].length)
+  await page.getByRole('tab',{name:'頻道與影片'}).click()
+  await page.getByRole('combobox',{name:'頻道',exact:true}).selectOption('185')
+  await expect(page.getByRole('link',{name:/查看期間影片/})).toHaveAttribute('href',/channelId=185&from=/)
+  await page.getByRole('button',{name:'貢獻',exact:true}).click()
+  await expect(page.locator('.home-stations li').first()).toContainText('Yahoo新聞')
+  await page.locator('.home-stations li').nth(1).locator('summary').click()
+  await expect(page.locator('.home-stations li').nth(1).locator('a').first()).toHaveAttribute('href','https://tag.observe.tw/media/setn/')
+  await page.getByRole('button',{name:'逐家標註'}).click()
+  await expect(page.locator('#ballot-media')).toContainText('Yahoo新聞')
+})

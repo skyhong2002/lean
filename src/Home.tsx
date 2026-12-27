@@ -37,7 +37,7 @@ export function Home({onExplore,onRound}:{onRound:(ids:string[])=>void; onExplor
     {label:'近 24 小時收錄',unit:'篇',value:data?.last24h,icon:Files},
     {label:'24 小時發稿媒體',unit:'家',value:data?.publishingMedia24h,icon:Newspaper},
     {label:'觀察名單',unit:'家',value:media.length || undefined,icon:ListChecks},
-    {label:'最新公開分布',unit:'家',value:publication.selected ? publication.reports.length : undefined,icon:Users},
+    {label:'最新公開分布',unit:'家',value:publication.selected ? publication.reports.filter(r=>!data?.ranking || media.some(m=>m.id===r.id)).length : undefined,icon:Users},
   ]
   return <NewsProvider><main className="lean-home">
     <div className="dash-title">
@@ -56,7 +56,7 @@ export function Home({onExplore,onRound}:{onRound:(ids:string[])=>void; onExplor
         <span><Icon size={16}/>{label}</span><strong>{count(value)}</strong><small>{unit}</small>
       </div>)}
     </div>
-    <div className="dash-source">{live && <>前兩項為<a href="https://tag.observe.tw/" target="_blank" rel="noreferrer">新文易數</a>全站統計。</>}<a href="#method">資料與計算說明</a></div>
+    <div className="dash-source">{live && <>前兩項為<a href="https://tag.observe.tw/" target="_blank" rel="noreferrer">新文易數</a>全站統計。</>}{data?.ranking && <button type="button" className="dash-link" onClick={()=>onExplore('insights')}>新聞前 30 名 · 文章與頻道對照 →</button>}<a href="#method">資料與計算說明</a></div>
     <div className="dash-lead">
       <HomeResults onRound={onRound} publication={publication} onMore={id=>onExplore('public',id)}/>
       <div className="dash-side">

@@ -73,3 +73,6 @@
   .home-results .dash-pager { border-top: 0; }
   .home-results .round-summary { padding-inline:12px; gap:2px }
 }
+
+.home-rank { float:left; line-height:38px; margin-right:7px; min-width: 1.4em; color:var(--muted); text-align:right; font-weight:500 }
+.home-results .home-rank + button { max-width:calc(100% - 2em) }
