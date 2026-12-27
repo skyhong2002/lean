@@ -18,7 +18,7 @@ export function HomeResults({publication,onMore,onRound}: Props) {
   const volumes = new Map(data?.media.map(m=>[m.id,m.last24h]))
   const published = new Map(reports.filter(r=>r.total>0).map(r=>[r.id,r]))
   const ranking = data?.ranking
-  const rows = (ranking ? media : reportMedia(media,reports))
+  const rows = (ranking || !media.length ? media : reportMedia(media,reports))
     .map(item=>({item,volume:volumes.get(item.id),report:published.get(item.id)}))
   if (!ranking) rows.sort((a,b)=>Number(!!b.report)-Number(!!a.report) || (b.volume ?? -1)-(a.volume ?? -1))
   const peak = Math.max(1,...rows.map(row=>row.volume ?? 0))

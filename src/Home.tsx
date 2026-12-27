@@ -37,7 +37,7 @@ export function Home({onExplore,onRound}:{onRound:(ids:string[])=>void; onExplor
     {label:'近 24 小時收錄',unit:'篇',value:data?.last24h,icon:Files},
     {label:'24 小時發稿媒體',unit:'家',value:data?.publishingMedia24h,icon:Newspaper},
     {label:'觀察名單',unit:'家',value:media.length || undefined,icon:ListChecks},
-    {label:'最新公開分布',unit:'家',value:publication.selected ? publication.reports.filter(r=>!data?.ranking || media.some(m=>m.id===r.id)).length : undefined,icon:Users},
+    {label:'最新公開分布',unit:'家',value:publication.selected && media.length ? publication.reports.filter(r=>media.some(m=>m.id===r.id)).length : undefined,icon:Users},
   ]
   return <NewsProvider><main className="lean-home">
     <div className="dash-title">

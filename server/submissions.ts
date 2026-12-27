@@ -52,7 +52,7 @@ export function submissions(db: DatabaseSync, key: Buffer) {
     return { answers, channel, revision }
   }
 
-  function write(body: Record<string, unknown>, enabled: boolean) {
+  function prepare(body: Record<string, unknown>, enabled: boolean) {
     const { action, period, receipt, revision, version, answers, channel, consent } = body
     validatePeriod(period)
     const hash = receiptHash(period, receipt)
@@ -83,6 +83,14 @@ export function submissions(db: DatabaseSync, key: Buffer) {
     }
     if (revision !== current || (row && !row.payload) || (!row && action === 'withdraw')) throw conflict
 
+    return { ok:false as const, action, period, hash, current, row }
+  }
+
+  function write(body: Record<string, unknown>, enabled: boolean) {
+    const prepared = prepare(body,enabled)
+    if (prepared.ok) return prepared
+    const { action, period, hash, current, row } = prepared
+    const { answers, channel } = body
     // A null payload retires the receipt until expiry, blocking delayed resubmissions.
     const next = current + 1
     const payload = action === 'submit' ?
@@ -92,7 +100,7 @@ export function submissions(db: DatabaseSync, key: Buffer) {
         .run(next, payload, period, VERSION, hash, current)
       : db.prepare('INSERT INTO submissions VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING')
         .run(period, VERSION, hash, next, payload)
-    if (!result.changes) throw conflict
+    if (!result.changes) throw new SubmissionError(409, '提交狀態已變更，請重新確認。')
     return { ok: true as const, revision: next }
   }
 
@@ -112,5 +120,10 @@ export function submissions(db: DatabaseSync, key: Buffer) {
     db.prepare('DELETE FROM submissions WHERE period<=?').run(cutoff())
   }
 
-  return { get, write, entries, periods, cleanup }
+  function retry(body: Record<string, unknown>, enabled: boolean) {
+    const result = prepare(body,enabled)
+    return result.ok ? result : undefined
+  }
+
+  return { get, retry, write, entries, periods, cleanup }
 }

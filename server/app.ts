@@ -102,10 +102,10 @@ export function createApp(config: Config) {
   const byId = db.prepare("SELECT id,username,name,theme,CASE WHEN google_id IS NULL THEN 'password' ELSE 'google' END AS provider FROM users WHERE id=?")
   const getNews = config.mediaOrigin && loadNews(config.mediaOrigin)
   const getDirectory = config.mediaOrigin && loadDirectory(config.mediaOrigin)
-  async function currentDirectory() {
+  async function currentDirectory(fullCatalog = false) {
     if (getDirectory) {
       try {
-        const data = await getDirectory()
+        const data = await getDirectory(fullCatalog)
         const validFor = Date.parse(data.generatedAt) + 300000 - Date.now()
         if (validFor > 0) return {...data,validFor}
       } catch { /* The current selection requires both feeds. */ }
@@ -145,6 +145,7 @@ export function createApp(config: Config) {
         catch { throw new Failure(503, '無法取得最新新聞。') }
       }
       if (get && path === '/api/media' && getDirectory) return send(await currentDirectory())
+      if (get && path === '/api/media/catalog' && getDirectory) return send(await currentDirectory(true))
       const icon = /^\/media\/([a-z0-9_-]+)\.png$/.exec(path)
       if (get && icon && config.mediaOrigin) {
         const data = await mediaImage(icon[1],config.mediaOrigin,url.searchParams.get('v'))
@@ -182,7 +183,9 @@ export function createApp(config: Config) {
           const withdrawing = body.action === 'withdraw'
           throttle((withdrawing ? 'withdraw:' : 'community:') + ip, withdrawing ? 150 : 60)
           // Withdrawal and private history must work even if either source is down.
-          if (getDirectory && body.action === 'submit' && validDraft(body.period,body.answers)) {
+          if (getDirectory && body.action === 'submit') {
+            const accepted = group.retry(body)
+            if (accepted) return send(accepted)
             const {media} = await currentDirectory()
             if (Object.keys(body.answers as object).some(id => !media.some(item=>item.id===id)))
               throw new Failure(400,'作答名單已更新，請回到貢獻頁核對媒體。')

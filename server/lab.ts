@@ -24,7 +24,7 @@ createReaderServer(origin, {
     const icon = /^\/media\/([a-z0-9_-]+)\.png\?v=[a-f0-9]{12}$/.exec(path)
     if (path !== '/api/media' && !(icon && ALL_MEDIA.some((m) => m.id === icon[1]))) return fail(404)
     const type = icon ? 'image/png' : 'application/json'
-    const source = await fetch('https://lean.comeout.tw' + path, {
+    const source = await fetch('https://lean.comeout.tw' + (icon ? path : '/api/media/catalog'), {
       redirect: 'error',
       signal: AbortSignal.timeout(5500),
     })

@@ -2,13 +2,25 @@ import { useState } from 'react'
 import { useMedia } from '../live'
 import { observationPeriod } from '../model'
 import { channelWindow } from './channelMetrics'
+import { rankedChannels } from './rankedChannels'
 import { People } from './People'
 
 const source = 'https://youtube.observe.tw'
 
+// The downloadable preview has eight brands and nine channel links, no ranking.
+const offlineIds = new Set(['1346','76','2921','1635','531','187','274','404','1140'])
+const offlineSites = Object.entries(rankedChannels).map(([domain,channels])=>({
+  domain, channels:channels.filter(c=>offlineIds.has(c.id)),
+}))
+
 export function Channels({onMedia}: {onMedia?: (id:string)=>void}) {
-  const {media,data} = useMedia()
-  const sites = data?.ranking?.sites.filter(site=>site.channels.length) ?? []
+  const {media,data,live} = useMedia()
+  const sites = live ? data?.ranking?.sites.filter(site=>site.channels.length) ?? [] :
+    media.flatMap(item=>{
+      const host=new URL(item.url).hostname.replace(/^www\./,'')
+      const site=offlineSites.find(s=>s.domain===host || 'news.'+s.domain===host)
+      return site?.channels.length ? [{...site,name:item.name,tagId:item.id}] : []
+    })
   const [start, today] = observationPeriod().replaceAll('/', '-').split(' – ')
   const [selected, setChannelId] = useState('')
   const channelId = selected || sites[0]?.channels[0].id

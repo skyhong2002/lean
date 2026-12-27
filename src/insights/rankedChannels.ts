@@ -81,6 +81,7 @@ export const rankedChannels: Record<string, { id: string; youtubeId: string; tit
   'news.cts.com.tw': [
     { id: '274', youtubeId: 'UCDCJyLpbfgeVE9iZiEam-Kg', title: '華視新聞 CH52' },
     { id: '1190', youtubeId: 'UCoY-b9bOmeEbGBoKt8erCZw', title: '華視台語頻道' },
+    { id: '3638', youtubeId: 'UCsU_H346bJEF5hS6zszYTMw', title: '華視新聞高峰會' },
     { id: '3921', youtubeId: 'UClNO-leFBsGr5XEi5yce-Ew', title: '華視新聞雜誌' },
   ],
   'epochtimes.com': [{ id: '1326', youtubeId: 'UCAk-SBMZp79a4k2CAqqoDLQ', title: '大紀元新聞網' }],

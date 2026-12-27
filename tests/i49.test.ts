@@ -81,4 +81,9 @@ it('uses the selected news brands and verified channel identities for future pro
   expect(scope.coverage).toContainEqual({source:'tag:setn',count:1})
   expect(scope.coverage).toContainEqual({source:'youtube:'+roster.sites[0].channels[0].youtubeId,count:0})
   expect(freezeRankedScope(roster,rule,[item],end)).toBeNull()
+  const source='youtube:'+roster.sites[0].channels[0].youtubeId
+  const withoutTag=matchSources(roster,[])
+  expect(freezeRankedScope(withoutTag,rule,[{...material,source,candidates:[source]}],end)?.coverage)
+    .toContainEqual({source,count:1})
+  expect(freezeRankedScope(withoutTag,rule,[material],end)).toBeNull()
 })

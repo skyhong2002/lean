@@ -22,6 +22,9 @@ it('以網站雷達名次對照即時品牌，同集團不遞補、同品牌多�
     'ctwant','upmedia','tnl','mnews','rti','cts','epochtimes','yam'])
   expect(JSON.stringify(feed)).not.toContain('ignore')
   const channels = feed.ranking!.sites.flatMap(site=>site.channels)
+  expect(feed.ranking!.sites.find(site=>site.tagId==='cts')!.channels).toContainEqual({
+    id:'3638',youtubeId:'UCsU_H346bJEF5hS6zszYTMw',title:'華視新聞高峰會',
+  })
   expect(new Set(channels.map(c=>c.id)).size).toBe(channels.length)
   expect(new Set(channels.map(c=>c.youtubeId)).size).toBe(channels.length)
   expect(channels.every(c=>/^UC[\w-]{22}$/.test(c.youtubeId) && /^\d+$/.test(c.id))).toBe(true)
@@ -66,9 +69,14 @@ it('live submissions require a ranked brand but withdrawal never depends on the 
     const post=(body:object)=>request(url,{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(body)})
     expect((await post({...submit,answers:{musou:['skip']}})).status).toBe(400)
     expect((await post({...submit,answers:{setn:['blue']}})).status).toBe(200)
+    const full=await request(url.replace('/community','/media/catalog'))
+    expect(full.status).toBe(200)
+    expect((await full.json()).media).toHaveLength(ALL_MEDIA.length)
     upstream.mockRejectedValue(Error('offline'))
     const future=Date.now()+10000
     vi.spyOn(Date,'now').mockReturnValue(future)
+    expect((await post({...submit,answers:{setn:['blue']}})).status).toBe(200)
+    expect((await post({...submit,answers:{setn:['green']}})).status).toBe(409)
     expect((await post({...base,revision:1,action:'withdraw'})).status).toBe(200)
     expect(upstream).toHaveBeenCalledTimes(2)
   } finally {

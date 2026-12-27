@@ -74,3 +74,30 @@ test('news ranks govern the dashboard, contributions and grouped source links',a
   await page.getByRole('button',{name:'逐家標註'}).click()
   await expect(page.locator('#ballot-media')).toContainText('Yahoo新聞')
 })
+
+test('unavailable live roster never populates the homepage from historical reports',async({page})=>{
+  const {observationPeriod}=await import('../src/model')
+  const period=observationPeriod(new Date(Date.now()-86400000))
+  await page.route('**/api/me',r=>r.fulfill({json:{user:null,google:false,media:true}}))
+  await page.route('**/api/media',r=>r.fulfill({status:503}))
+  await page.route('**/api/community?*',r=>r.fulfill({json:{
+    active:true,paused:false,windows:[{period,version:'media-v1',updatedAt:new Date().toISOString()}],
+    reports:[{id:'musou',total:20,sample:null,counts:{blue:10,green:10,red:0,white:0,varies:0,unclear:0,unfamiliar:0,unsure:0,skip:0}}],
+  }}))
+  await page.goto('/')
+  await expect(page.locator('.home-results .dash-top')).toContainText(period)
+  await expect(page.locator('.directory-status')).toContainText('暫時無法取得')
+  await expect(page.locator('.home-result-row')).toHaveCount(0)
+  await expect(page.locator('.dash-stats strong').last()).toHaveText('—')
+  await page.getByRole('button',{name:'群體分布',exact:true}).click()
+  await expect(page.getByRole('region',{name:'第一家分布'})).toContainText('回覆 20 份')
+})
+
+test('the offline directory retains the date-filtered video lookup',async({page})=>{
+  await page.goto('/#/insights')
+  await page.getByRole('tab',{name:'頻道與影片'}).click()
+  const select=page.getByRole('combobox',{name:'頻道',exact:true})
+  await expect(select.locator('option')).toHaveCount(9)
+  await select.selectOption('1140')
+  await expect(page.getByRole('link',{name:/查看期間影片/})).toHaveAttribute('href',/channelId=1140&from=/)
+})

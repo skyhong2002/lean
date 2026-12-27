@@ -40,7 +40,7 @@ export function directory(source: Stats, now = Date.now(), ranking?: Ranking) {
 
 export function loadDirectory(origin: string) {
   const getRanking = loadRanking()
-  let pending: Promise<ReturnType<typeof directory>> | undefined
+  let pending: Promise<Stats> | undefined
   let expires = 0
   async function read(signal: AbortSignal): Promise<Stats> {
     const res = await fetch(new URL('/api/v1/media-stats',origin), {signal, redirect: 'error'})
@@ -57,16 +57,13 @@ export function loadDirectory(origin: string) {
     }
     return stats
   }
-  async function load() {
-    const [stats, ranking] = await Promise.all([getStats(),getRanking()])
-    return directory(stats,Date.now(),ranking)
-  }
-  return () => {
+  return async (fullCatalog = false) => {
     if (!pending || Date.now() >= expires) {
       expires = Date.now() + 5000
-      pending = load()
+      pending = getStats()
     }
-    return pending
+    const [stats, ranking] = await Promise.all([pending,fullCatalog ? undefined : getRanking()])
+    return directory(stats,Date.now(),ranking)
   }
 }
 
