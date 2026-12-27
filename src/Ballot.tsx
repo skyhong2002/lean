@@ -1,3 +1,4 @@
+import { SourceLinks } from './insights/SourceLinks'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChartNoAxesColumn, LayoutDashboard, ListChecks, Newspaper, ChartBar, Users, ArrowRight, Check, CircleHelp, FlaskConical, History, Settings, LogOut, ExternalLink, LockKeyhole, Minus, Moon, RotateCcw, SkipForward, Sun } from 'lucide-react'
 import { OPTIONS, QUESTION, type Answers, type Choice, type Media } from './model'
@@ -251,7 +252,8 @@ export function Ballot({ onPublic, media, period, index, answers, onIndex, onTog
               <MediaMark media={current} />{current.name}
             </h1>
             {current.aliases.length > 0 && <p>也稱：{current.aliases.join('、')}</p>}
-            <p>範圍：{current.scope}</p>
+            <p>{current.scope}</p>
+            <SourceLinks id={current.id} period={period}/>
             <a href={current.url} target="_blank" rel="noopener noreferrer">
               官方網站
               <ExternalLink size={15} aria-hidden="true" />

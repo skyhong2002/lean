@@ -69,5 +69,7 @@ export function community(db: DatabaseSync, key: Buffer, active: boolean) {
       }
     },true)
   }
-  return { read, write, manage, cleanup() { store.cleanup(); log.cleanup() } }
+  // The write transaction rechecks the revision after any async source lookup.
+  function retry(body: Record<string,unknown>) { return store.retry(body,active) }
+  return { read, retry, write, manage, cleanup() { store.cleanup(); log.cleanup() } }
 }

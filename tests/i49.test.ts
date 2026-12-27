@@ -68,3 +68,22 @@ describe('untrusted article proposals', () => {
     }
   })
 })
+
+it('uses the selected news brands and verified channel identities for future proposals',async()=>{
+  const {freezeRankedScope} = await import('../server/analysisScope')
+  const {matchSources} = await import('../server/roster')
+  const roster = matchSources({month:'202611',fetchedAt:'2026-12-01T00:00:00Z',sites:[
+    {domain:'setn.com',rank:1,name:'三立',taiwanVisits:1,taiwanBasis:'measured'},
+  ]},[{media:'setn',sourceKind:'publisher',tagDomains:['setn.com']}])
+  const material = {...item,source:'tag:setn',candidates:['tag:setn']}
+  const scope = freezeRankedScope(roster,rule,[material],end)!
+  expect(scope.version).toContain(roster.version)
+  expect(scope.coverage).toContainEqual({source:'tag:setn',count:1})
+  expect(scope.coverage).toContainEqual({source:'youtube:'+roster.sites[0].channels[0].youtubeId,count:0})
+  expect(freezeRankedScope(roster,rule,[item],end)).toBeNull()
+  const source='youtube:'+roster.sites[0].channels[0].youtubeId
+  const withoutTag=matchSources(roster,[])
+  expect(freezeRankedScope(withoutTag,rule,[{...material,source,candidates:[source]}],end)?.coverage)
+    .toContainEqual({source,count:1})
+  expect(freezeRankedScope(withoutTag,rule,[material],end)).toBeNull()
+})

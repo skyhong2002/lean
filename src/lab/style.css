@@ -780,3 +780,30 @@ button.different {
   width: 18px;
   height: 18px;
 }
+.live-sources {
+  --subtle: var(--surface);
+  --line-soft: var(--line);
+  --header-height: 0px;
+  --radius: 10px;
+}
+.live-sources .insights-search input {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  width: 100%;
+  padding: 10px 8px 10px 34px;
+}
+.live-sources a, .selection-note a, .source-links a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.live-sources a.btn { display: inline-flex; align-items: center; gap: 6px; }
+.evidence { margin: 12px 0; font-size: 14px; }
+.evidence summary { cursor: pointer; color: var(--muted); }
+.evidence select { margin: 6px; }
+.source-links { display: flex; gap: 8px 16px; flex-wrap: wrap; }
+@media (max-width: 540px) {
+  nav { order: 3; width: 100%; justify-content: space-between; gap: 4px; }
+  header .wrap { padding-top: 10px; }
+}

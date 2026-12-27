@@ -51,21 +51,24 @@ async function receipt(create: boolean) {
 export function Submit({
   id,
   choices,
+  withdrawOnly,
   back,
 }: {
   id: string
   choices?: readonly Choice[]
+  withdrawOnly?: boolean
   back: (message: string, removed?: boolean) => void
 }) {
   const [busy, pending] = useState(false)
-  const [current, show] = useState(false)
+  const [current, show] = useState<boolean>()
   const [attempt, retry] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     async function check() {
       try {
         const token = await receipt(false)
-        if (!token || controller.signal.aborted) return
+        if (controller.signal.aborted) return
+        if (!token) return show(false)
         const result = await fetch('/api/readers/current', {
           headers: { 'X-Lean-Receipt': token, 'X-Lean-Outlet': id },
           credentials: 'omit',
@@ -107,20 +110,20 @@ export function Submit({
   }
   return (
     <>
-      <p>
+      {withdrawOnly ? <p role="status">{error ? '' : current === undefined ? '查詢中…' : current ? '可撤回這家媒體的觀察。' : '此瀏覽器沒有可撤回的回覆。'}</p> : <p>
         送出後，所有人都能立即看到這家媒體的統計。人數少時，別人可能從變化猜到你的答案。回覆只存於伺服器記憶體，最長 28 天，服務重啟即清空。可在同一瀏覽器修改或撤回，清除網站資料後就無法撤回。
-      </p>
+      </p>}
       <div className="actions">
-        <button className="primary" disabled={busy || !choices?.length} onClick={() => send(false)}>
+        {!withdrawOnly && <button className="primary" disabled={busy || !choices?.length} onClick={() => send(false)}>
           送出並更新統計
-        </button>
+        </button>}
         {current && (
           <button disabled={busy} onClick={() => send(true)}>
             撤回這家的回覆
           </button>
         )}
-        <button disabled={busy} onClick={() => back('只在本頁標記，未送出。')}>
-          只留在本頁
+        <button disabled={busy} onClick={() => back(withdrawOnly ? '' : '只在本頁標記，未送出。')}>
+          {withdrawOnly ? '關閉' : '只留在本頁'}
         </button>
       </div>
       <p role="alert">

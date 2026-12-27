@@ -1,12 +1,33 @@
-import { createServer, type ServerResponse } from 'node:http'
+import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http'
+import { json } from 'node:stream/consumers'
+import { digest } from './privacy.ts'
 import { realtime } from './realtime.ts'
 
 type Preview = { owner: string; assets: (path: string, res: ServerResponse) => Promise<void> }
 
-export function createReaderServer(origin: string, preview?: Preview) {
+async function ranked(socketPath: string, id: string) {
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    get({ socketPath, path: '/api/media', signal: AbortSignal.timeout(6000) }, resolve).on('error', reject)
+  })
+  if (response.statusCode !== 200) {
+    response.resume()
+    throw Error('Directory unavailable')
+  }
+  const feed = await json(response) as {
+    ranking: { sites: { tagId: string | null }[] }; media: { id: string }[]; validFor: number
+  }
+  if (!Number.isFinite(feed.validFor) || feed.validFor <= 0 ||
+      !Array.isArray(feed.ranking?.sites) || !Array.isArray(feed.media))
+    throw Error('No current ranking')
+  return feed.ranking.sites.some(site => site.tagId === id) && feed.media.some(row => row.id === id)
+}
+
+export function createReaderServer(origin: string, config: Preview | { mediaSocket: string }) {
+  const preview = 'owner' in config ? config : undefined
   if (new URL(origin).origin !== origin || !origin.startsWith('https://') || (preview && !preview.owner))
     throw Error('Invalid reader configuration')
   const data = realtime()
+  const pending = new Map<string, symbol>()
   const clients = new Set<ServerResponse>()
   const frame = () => 'data: ' + JSON.stringify(data.read()) + '\n\n'
   function broadcast(message: string) {
@@ -44,6 +65,24 @@ export function createReaderServer(origin: string, preview?: Preview) {
           input = JSON.parse(Buffer.concat(parts).toString())
         } catch {
           return fail(400)
+        }
+        if ('mediaSocket' in config) {
+          if (typeof input?.id !== 'string' || typeof input.receipt !== 'string') return fail(400)
+          const key = digest(input.id + ':' + input.receipt)
+          if (input.choices === null) pending.delete(key)
+          else {
+            if (input.consent !== true || !Array.isArray(input.choices)) return fail(400)
+            // A newer edit or withdrawal supersedes an outstanding lookup on this receipt.
+            const token = Symbol()
+            pending.set(key, token)
+            try {
+              const allowed = await ranked(config.mediaSocket, input.id).catch(() => null)
+              if (pending.get(key) !== token) return fail(409)
+              if (!allowed) return fail(allowed === null ? 503 : 400)
+            } finally {
+              if (pending.get(key) === token) pending.delete(key)
+            }
+          }
         }
         const result = data.write(input)
         if (!result) return fail(400)

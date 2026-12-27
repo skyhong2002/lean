@@ -11,6 +11,7 @@ function GuideMedia() {
   const {media,live} = useMedia()
   return <>
     {live ? <p>媒體名稱、圖示版本和頁尾數字取自<a href="https://tag.observe.tw/api/v1/media-stats" target="_blank" rel="noopener noreferrer">新文易數公開資料</a>。頁尾顯示該站過去 24 小時收錄的文章數與發稿媒體數，範圍涵蓋全站，與 Lean 作答人數無關。頁面開啟、切回時及可見期間每分鐘查詢一次，來源約有兩分鐘快取。超過五分鐘的資料不再採用。</p> : <p>本機版採用編輯核對的名單，未連接即時資料。</p>}
+    {live && <p><a href="https://site.observe.tw/api/" target="_blank" rel="noreferrer">網站雷達 site.observe.tw（Similarweb 估算）</a>每小時查詢一次，依來源預設月份，整站造訪量可含非新聞內容。<a href="https://youtube.observe.tw/api/" target="_blank" rel="noreferrer">有影儀表板 youtube.observe.tw</a>的頻道歸屬由人工核對。請分辨自製報導、平台選題與其他媒體供稿，跨頻道重播只看一次。名單中尚無可確認頻道的網站仍可依新聞報導回答。</p>}
     <p>別名、官方連結和收錄範圍由 Lean 編輯整理。缺圖時顯示簡稱。作答時不帶入外站的政治分類。點媒體名稱可另開官方網站。</p>
     {!media.length ? <DirectoryStatus/> : <ul className="guide-media">{media.map(item => <li key={item.id}>
       <MediaMark media={item} />
@@ -27,7 +28,7 @@ const sections = [
   },
   {
     id: 'media', title: '媒體來源與收錄範圍',
-    text: '本期由編輯選取台灣媒體。名單以品牌為單位，順序不代表排名，也無法代表所有媒體。別名只用來辨認，不重複計算。',
+    text: '正式站採用網站雷達「新聞」排行，排除「非台灣」標籤，依台灣月造訪估算選前 30 個網站。逐站核對新文易數與有影新聞頻道，同一品牌只答一次。流量只用來選樣與排序，無法代表全體媒體或判斷立場。',
     more: <>
       <GuideMedia />
     </>,

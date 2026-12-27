@@ -88,3 +88,14 @@ export function validProposals(scope: AnalysisScope, output: unknown, now: numbe
   }
   return true
 }
+
+// Use the same reviewed brand boundaries as the human ballot. A source key
+// identifies a specific feed, so missing video coverage stays visible.
+export function freezeRankedScope(roster: import('./roster.ts').Roster, rule: Omit<Selection,'sources'|'version'>,
+  items: readonly AnalysisMaterial[], now: number) {
+  const sources = roster.sites.flatMap(site => [
+    ...(site.tagId ? ['tag:'+site.tagId] : []),
+    ...site.channels.map(channel=>'youtube:'+channel.youtubeId),
+  ])
+  return freezeScope({...rule, version:roster.version + ':' + rule.start + ':' + rule.end, sources},items,now)
+}

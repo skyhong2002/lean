@@ -1,3 +1,4 @@
+import { SourceLinks } from './insights/SourceLinks'
 import { useEffect, useState } from 'react'
 import { Activity, ArrowRight, ChartColumn, ChevronLeft, ChevronRight, CircleCheck, Heart, Layers, ListChecks, PencilLine, Search, Share2, Users } from 'lucide-react'
 import { usePublic } from './community/usePublic'
@@ -23,7 +24,7 @@ type ContributeProps = {
 }
 
 const count = (n:number) => n.toLocaleString('zh-TW')
-function QuickRow({media:item,answers,onMedia,onChange,volume,max}:Pick<ContributeProps,'answers'|'onMedia'|'onChange'> & {
+function QuickRow({media:item,period,answers,onMedia,onChange,volume,max}:Pick<ContributeProps,'period'|'answers'|'onMedia'|'onChange'> & {
   media:Media;volume?:number|null;max:number
 }) {
   const choices = answers[item.id] ?? []
@@ -34,7 +35,7 @@ function QuickRow({media:item,answers,onMedia,onChange,volume,max}:Pick<Contribu
         <MediaMark media={item}/><span>{item.name}</span>
         {choices.length>0 && <CircleCheck size={15} aria-label={other?.id==='skip'?'已略過':'已回答'}/>}
       </button>
-      <details className="dash-scope"><summary>收錄範圍</summary>{item.scope}</details>
+      <details className="dash-scope"><summary>收錄範圍</summary>{item.scope}<SourceLinks id={item.id} period={period}/></details>
     </div>
     <span className="dash-volume" title="新文易數近 24 小時收錄篇數">
       {volume!=null && <i aria-hidden="true"><b style={{width:volume/max*100+'%'}}/></i>}
@@ -64,15 +65,15 @@ function Scoreboard({round,period,answers,onChange,onMedia,onResults,onExplore}:
   const [page,setPage] = useState(0)
   const [filter,setFilter] = useState('all')
   const [matching,setMatching] = useState<Answers>({})
-  // Freeze the order and filter membership while people are checking multiple boxes.
+  // Article volume can change mid-answer. Only sort legacy unranked feeds.
   const [order,setOrder] = useState<string[]>([])
   useEffect(()=>{
-    if (data && !order.length) setOrder([...data.media].sort((a,b)=>(b.last24h ?? -1)-(a.last24h ?? -1)).map(m=>m.id))
+    if (data && !data.ranking && !order.length) setOrder([...data.media].sort((a,b)=>(b.last24h ?? -1)-(a.last24h ?? -1)).map(m=>m.id))
   },[data,order.length])
   const invited = round.length > 0
   const roster = invited ? media.filter(m=>round.includes(m.id)) : media
   const list = filterMedia(roster,search).filter(m=>filter==='all' || (filter==='done')===!!matching[m.id]?.length)
-  if(order.length && !invited) {
+  if(!data?.ranking && order.length && !invited) {
     const rank=new Map(order.map((id,i)=>[id,i]))
     list.sort((a,b)=>(rank.get(a.id) ?? order.length)-(rank.get(b.id) ?? order.length))
   }
@@ -90,6 +91,7 @@ function Scoreboard({round,period,answers,onChange,onMedia,onResults,onExplore}:
       <span>{period}</span>
     </div>
     <p className="dash-question">近 28 天的台灣政治報導中，你常看到哪些觀點？<small>方向可複選，選「其他情況」會取代原選項。</small></p>
+    {data?.ranking && <p className="dash-question"><small>依網站雷達 {data.ranking.month.slice(0,4)} 年 {Number(data.ranking.month.slice(-2))} 月新聞前 30 名排序。展開收錄範圍可查報導與本期影片。</small></p>}
     {invited ? <div className="round-summary">
       <span role="status">這組已答或略過 {answered.length + skipped.length} / {round.length} 家
         {media.length > 0 && roster.length < round.length && <> · {round.length-roster.length} 家暫時無法標註</>}
@@ -106,7 +108,7 @@ function Scoreboard({round,period,answers,onChange,onMedia,onResults,onExplore}:
       <div className="dash-head" aria-hidden="true"><span>媒體名稱</span><span>24 小時收錄</span><span>我的觀察</span></div>
       <div role="region" aria-label="從熟悉的媒體開始">
         <ul className="home-stations">{list.slice(start,start+perPage).map(m=>
-          <QuickRow key={m.id} media={m} volume={volumes.get(m.id)} max={max} answers={answers} onChange={onChange} onMedia={onMedia}/>
+          <QuickRow period={period} key={m.id} media={m} volume={volumes.get(m.id)} max={max} answers={answers} onChange={onChange} onMedia={onMedia}/>
         )}</ul>
         {!invited && !list.length && <p className="dash-empty" role="status">沒有符合的媒體，請調整搜尋或篩選條件。</p>}
       </div>

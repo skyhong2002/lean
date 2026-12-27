@@ -1,6 +1,6 @@
 import type { Media } from './model'
 
-// 離線版保留最初的八家。正式站使用下方 ALL_MEDIA 與新文易數當期資料的交集。
+// 離線版保留最初的八家。正式站依網站雷達前 30 名核對新文易數品牌，完整目錄供歷史紀錄查詢。
 // 2026-12-26 核對各站名稱與下列官方說明。
 // scope 是本題的收錄邊界；頻道與舊稱只供辨識，不另計為一家媒體。
 export const MEDIA: readonly Media[] = [
@@ -70,9 +70,9 @@ export const MEDIA: readonly Media[] = [
 ]
 
 // 2026-12-27 核對新文易數 /api/v1/media-stats、各媒體近期報導與來源目錄。
-// 新增項目只評各站自己的新聞稿件，避免把聯播或授權轉載重複算成另一品牌。
+// 用 publisher 列出的媒體只評自採稿件。彙整平台另列觀察範圍。
 function publisher(id: string, name: string, url: string, ...aliases: string[]): Media {
-  return { id, name, aliases, url, scope: `以${name}網站自行採編的新聞為範圍，不含轉載稿、投書及其他品牌的報導。` }
+  return { id, name, aliases, url, scope: `以${name}自行採編的新聞與影音為範圍，不含轉載稿、投書及其他品牌的報導。` }
 }
 
 // 以固定代碼連結歷史回答，不隨當日發稿量或來源的政治分類調整順序。
@@ -126,4 +126,27 @@ export const ALL_MEDIA: readonly Media[] = [
   publisher('newsmarket', '上下游新聞', 'https://www.newsmarket.com.tw/', '上下游'),
   publisher('coolloud', '苦勞網', 'https://www.coolloud.org.tw/', 'Coolloud'),
   publisher('musou', '沃草', 'https://watchout.tw/', 'Watchout'),
+  {
+    id: 'yahoo',
+    name: 'Yahoo新聞',
+    aliases: ['Yahoo奇摩新聞', 'Yahoo News', '奇摩新聞'],
+    scope: '只看 Yahoo 新聞編輯部的自製報導，不含合作媒體轉載稿。',
+    url: 'https://tw.news.yahoo.com/',
+  },
+  {
+    id: 'today_line_me',
+    name: 'LINE TODAY',
+    aliases: ['LINE新聞', 'LINE TODAY 台灣'],
+    scope: '觀察你在 LINE TODAY 台灣版看到的新聞選題與呈現。合作媒體的稿件觀點歸原作者。',
+    url: 'https://today.line.me/tw/v3/tab',
+  },
+  publisher('worldjournal', '世界新聞網', 'https://www.worldjournal.com/wj/index', '世界日報', 'World Journal'),
+  publisher('epochtimes', '大紀元', 'https://www.epochtimes.com/', '大紀元新聞網', 'The Epoch Times'),
+  {
+    id: 'yam',
+    name: '蕃新聞',
+    aliases: ['yam蕃新聞', '蕃薯藤新聞'],
+    scope: '觀察你在蕃新聞看到的新聞選題與呈現。各供稿媒體的報導請依原署名分開判斷。',
+    url: 'https://n.yam.com/',
+  },
 ]

@@ -9,9 +9,9 @@ import { Traffic } from './Traffic'
 import './insights.css'
 
 const tabs = [
+  { id: 'traffic', label: '來源對照', Icon: Globe, Panel: Traffic },
   { id: 'articles', label: '新聞文章', Icon: Newspaper, Panel: Articles },
   { id: 'channels', label: '頻道與影片', Icon: TvMinimalPlay, Panel: Channels },
-  { id: 'traffic', label: '網站流量', Icon: Globe, Panel: Traffic },
 ]
 
 type Props = {

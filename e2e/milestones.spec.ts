@@ -91,7 +91,7 @@ test('sources have keyboard tabs and editorial pages do not invent content',asyn
   await expect(page.getByRole('tab',{name:'頻道與影片'})).toHaveAttribute('aria-selected','true')
   await layout(page)
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('tab',{name:'網站流量'})).toHaveAttribute('aria-selected','true')
+  await expect(page.getByRole('tab',{name:'來源對照'})).toHaveAttribute('aria-selected','true')
   await layout(page)
   await button(page,'Lean，回到首頁').click()
   await button(page,'新聞與議題').click()
