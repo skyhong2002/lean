@@ -105,7 +105,7 @@ function HistoryComparison({
   reply,
 }: {
   reply: string
-  media: Outlet[]
+  media: Media[]
   period: string
   link: string
   close: () => void
@@ -292,7 +292,7 @@ function Share({
 }
 
 type Draft = { answers: Answers; save: Dispatch<SetStateAction<Answers>> }
-type HistoryDraft = { media: Outlet[]; link: string; reply: string }
+type HistoryDraft = { media: Media[]; link: string; reply: string }
 function Friends({
   all,
   period,
@@ -331,7 +331,8 @@ function Friends({
   useEffect(() => {
     if (step >= 0) document.querySelector<HTMLElement>('.solo .question h2')?.focus({ preventScroll: true })
   }, [step])
-  const media = ids.flatMap((id) => all.filter((m) => m.id === id))
+  // Links use canonical IDs. Both people see the current ranking, regardless of pick order.
+  const media = live ? all.filter(m => ids.includes(m.id)) : ids.flatMap(id => all.filter(m => m.id === id))
   const invited = invite.length >= 2 && invite.length <= 5
   const finished = media.length > 0 && media.every((m) => answers[m.id]?.length)
   const link = location.origin + location.pathname + roundHash(ids)
@@ -394,6 +395,9 @@ function Friends({
     return (
       <p>
         部分媒體目前不在名單中。
+        {live && <button onClick={() => recover({
+          media: ALL_MEDIA.filter(m => ids.includes(m.id)), link, reply: paste,
+        })}>找回對照</button>}
         <button
           onClick={() => {
             reset()
@@ -549,7 +553,7 @@ function Friends({
                 label="複製邀請（不含答案）"
               />
             )}
-            <small>限能開啟此預覽的人。關掉分頁後，可貼兩則訊息找回對照。</small>
+            <small>{!live && '限能開啟此預覽的人。'}關掉分頁後，可貼兩則訊息找回對照。</small>
           </div>
         </div>
         <div className="board">
