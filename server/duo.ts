@@ -1,21 +1,22 @@
 import { readFileSync } from 'node:fs'
 import { ALL_MEDIA } from '../src/catalog.ts'
 import { createReaderServer } from './readerApi.ts'
+import { videoReferences } from './duoMedia.ts'
 import { duoStore } from './duoStore.ts'
 
 const owner = process.env.OWNER
 const origin = process.env.LAB_ORIGIN
 if (!owner || !origin) throw Error('Missing preview owner or origin')
 
-// Optional local branding, projected to three fields. Never serve a source
+// Optional local branding and reference links. Never serve a source
 // directory, unpublished reports, credentials or an arbitrary file path.
 function directory() {
   const path = process.env.DUO_MEDIA
   if (!path) return []
-  const input: { id: string; name: string; icon: string }[] = JSON.parse(readFileSync(path, 'utf8'))
+  const input: { id: string; name: string; icon: string; channels?: unknown }[] = JSON.parse(readFileSync(path, 'utf8'))
   if (input.length !== ALL_MEDIA.length || !ALL_MEDIA.every((m) => input.some((r) => r.id === m.id)))
     throw Error('Expected the full catalog')
-  return input.map(({ id, name, icon }) => {
+  return input.map(({ id, name, icon, channels }) => {
     if (
       typeof name !== 'string' ||
       !name.trim() ||
@@ -25,7 +26,7 @@ function directory() {
       !/^data:image\/png;base64,iVBOR[a-zA-Z0-9+/]+=*$/.test(icon)
     )
       throw Error('Invalid catalog entry')
-    return { id, name, icon }
+    return { id, name, icon, channels: videoReferences(channels) }
   })
 }
 const data = JSON.stringify(directory()).replaceAll('<', '\\u003c')

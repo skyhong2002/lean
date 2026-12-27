@@ -5,6 +5,8 @@ import { strict as assert } from 'node:assert'
 import { once, EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { createReaderServer } from '../server/readerApi.ts'
+import { observationPeriod } from '../src/model.ts'
+import { ALL_MEDIA } from '../src/catalog.ts'
 import { duoStore } from '../server/duoStore.ts'
 
 const owner = 'fixture'
@@ -30,7 +32,7 @@ const url = 'http://127.0.0.1:' + address.port + '/'
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL })
 const errors: string[] = []
 let writes = 0
-async function open(width: number, hash = '') {
+async function open(width: number, hash = '', markup = '') {
   const context = await browser.newContext({
     locale: 'zh-TW',
     viewport: { width, height: 844 },
@@ -48,6 +50,11 @@ async function open(width: number, hash = '') {
       errors.push('outside request')
       return route.abort()
     }
+    if (markup && req.url() === url)
+      return route.fulfill({
+        contentType: 'text/html;charset=utf-8',
+        body: html.replace('<div id="root">', () => markup + '<div id="root">'),
+      })
     if (req.method() !== 'POST') return route.continue()
     // This loopback test stands in for a same-origin HTTPS preview.
     assert.equal(req.headers().origin, new URL(url).origin)
@@ -70,6 +77,53 @@ async function audit(page: Awaited<ReturnType<typeof open>>) {
   )
 }
 try {
+  const sources = [
+    {
+      youtubeId: 'UC' + 'a'.repeat(22),
+      title: '範例新聞',
+      note: '請區分來賓和編輯部',
+      id: '23',
+      referenceOnly: true,
+    },
+    { youtubeId: 'UC' + 'b'.repeat(22), title: '影音存檔' },
+  ]
+  const directory = ALL_MEDIA.map((item, i) => ({
+    id: item.id,
+    name: item.name,
+    icon: '',
+    channels: i === 0 ? sources : [],
+  }))
+  const markup = '<script type="application/json" id="duo-media">' + JSON.stringify(directory) + '</script>'
+  const reference = await open(390, '#pair', markup)
+  await button(reference, '看報導').tap()
+  const dialog = reference.getByRole('dialog')
+  await dialog.getByText('影音參考 · 2 個頻道').tap()
+  await dialog.getByText('請區分來賓和編輯部').waitFor()
+  await dialog.getByText('有影目錄暫查不到此頻道。').waitFor()
+  const links = dialog.locator('details a')
+  assert.equal(await links.count(), 3)
+  const [from, to] = observationPeriod().replaceAll('/', '-').split(' – ')
+  assert.deepEqual(await links.evaluateAll((nodes) => nodes.map((el) => (el as HTMLAnchorElement).href)), [
+    'https://www.youtube.com/channel/' + sources[0].youtubeId,
+    'https://youtube.observe.tw/videos?channelId=23&from=' + from + '&to=' + to,
+    'https://www.youtube.com/channel/' + sources[1].youtubeId,
+  ])
+  for (const link of await links.all()) {
+    assert.equal(await link.getAttribute('rel'), 'noreferrer noopener')
+    assert.equal(await link.getAttribute('target'), '_blank')
+  }
+  await button(reference, '繼續填寫').tap()
+  await reference.getByRole('radio').nth(4).tap()
+  await button(reference, '看報導').tap()
+  assert.equal(await dialog.locator('details').count(), 0)
+  await button(reference, '繼續填寫').tap()
+  await button(reference, '復原').tap()
+  await button(reference, '我的光譜').tap()
+  await reference.locator('.sb-news').first().tap()
+  await dialog.getByText('影音參考 · 2 個頻道').waitFor()
+  assert.equal(writes, 0)
+  await reference.context().close()
+  console.log('Direct and tracked video references, period, source scope, undo and no writes')
   const partial = await open(390, '#wall')
   await audit(partial)
   const row = partial.locator('.sb-row').nth(3)

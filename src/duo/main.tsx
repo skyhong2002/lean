@@ -20,6 +20,7 @@ import { readInvite } from './duo'
 import SlideCard from './SlideCard'
 import ScaleBoard from './ScaleBoard'
 import ScaleShare from './ScaleShare'
+import { VideoReferences } from './VideoReferences'
 import { Live } from './Live'
 import Invitation from './Invitation'
 
@@ -335,6 +336,7 @@ function Play({ hash }: { hash: string }) {
             <>
               <h2>{get(subject).name}</h2>
               <p>{get(subject).scope}</p>
+              <VideoReferences id={subject} period={period} />
               <a className="pl-btn" href={get(subject).url} target="_blank" rel="noreferrer noopener">
                 另開媒體網站看報導
               </a>

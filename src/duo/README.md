@@ -19,4 +19,6 @@ PLAYWRIGHT_CHANNEL=chrome node tests/duo-mobile.ts
 
 瀏覽器測試另開臨時回送位址與空的記憶體服務，只使用合成回答，封鎖對外請求。一般建置和既有讀者介面不會載入這套試玩。
 
-私人預覽服務用 `node server/duo.ts` 啟動。沿用既有的單一擁有者驗證，要求 `OWNER`、完整的 HTTPS `LAB_ORIGIN`，以及只由可信任 Tailscale Serve 轉入的回送埠 `LAB_PORT`。不可直接對網路開放服務埠或把前端放到正式站。預設從公開目錄取文字。若已有合法本機圖示，可用 `DUO_MEDIA` 指向只含各家 id、name、icon（PNG data URL）的完整陣列。請勿把本機素材、回覆或建置輸出加入版本庫。
+私人預覽服務用 `node server/duo.ts` 啟動。沿用既有的單一擁有者驗證，要求 `OWNER`、完整的 HTTPS `LAB_ORIGIN`，以及只由可信任 Tailscale Serve 轉入的回送埠 `LAB_PORT`。不可直接對網路開放服務埠或把前端放到正式站。預設從公開目錄取文字。若已有合法本機圖示，可用 `DUO_MEDIA` 指向各家 id、name、icon（PNG data URL）的完整陣列。請勿把本機素材、回覆或建置輸出加入版本庫。
+
+各家可附選填的 channels 清單，每項只取已核對的 YouTube 頻道代碼 youtubeId、名稱 title、選填的有影數字字串 id、範圍說明 note 與僅供參考的布林標記 referenceOnly。讀者按「看報導」才顯示入口。沒有有影編號就只列 YouTube，連結不含回答或憑證。程式不預抓影音，不用這些參考項目重新計算任何分析。只提供人工核對過的公開頻道資料。

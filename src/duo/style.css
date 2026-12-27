@@ -522,3 +522,15 @@ footer {
     font-size: 13px;
   }
 }
+
+.pl-video > div {
+  overflow-wrap: anywhere;
+  padding-bottom: 10px;
+}
+.pl-video small {
+  display: block;
+  line-height: 1.6;
+}
+.pl-video a {
+  min-height: 44px;
+}

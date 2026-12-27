@@ -1,9 +1,11 @@
 import { ALL_MEDIA } from '../catalog'
+import type { VideoReference } from '../../server/duoMedia'
 import type { Media } from '../model'
 
-const branding: { id: string; name: string; icon: string }[] = JSON.parse(
+const branding: { id: string; name: string; icon: string; channels?: VideoReference[] }[] = JSON.parse(
   document.getElementById('duo-media')?.textContent || '[]',
 )
+export const channelsFor = (id: string) => branding.find((row) => row.id === id)?.channels ?? []
 export const media = branding.length
   ? branding.map((row) => {
       const base = ALL_MEDIA.find((m) => m.id === row.id)!
