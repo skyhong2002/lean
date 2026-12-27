@@ -39,6 +39,24 @@ it('uses one source, Taiwan day boundaries and actual sample times for each basi
   expect(increase.scope).toContain('不能代表全網')
 })
 
+it('joins tracking variants and a reviewed redirect to one canonical series without counting aliases twice', () => {
+  const canonical = links[0].url
+  const alias: LinkObservation = {
+    ...links[0], url: 'https://go.example/short',
+    match: { approved: true, canonical, evidence: 'redirect' },
+  }
+  const tracked = { ...links[0], url: canonical + '?utm_source=test' }
+  const snapshots = [
+    row(0, 0, 10), row(0, 1000, 13), { ...row(0, 0, 500), linkId: alias.url },
+    { ...row(0, 0, 600), linkId: tracked.url },
+  ]
+  for (const basis of ['cumulative', 'increase'] as const) {
+    const result = dailyShareRanking([tracked, alias], snapshots, { ...options, basis })
+    expect(result.eligible).toBe(1)
+    expect(result.rows).toMatchObject([{ url: canonical, shares: basis === 'increase' ? 3 : 13 }])
+  }
+})
+
 it('includes all ties at the cutoff in stable order and skips occupied ranks', () => {
   const rows = [row(2, 0, 3), row(1, 0, 3), row(3, 0, 0), row(0, 0, 4)]
   const result = dailyShareRanking([...links].reverse().concat(links[1]), rows, { ...options, limit: 2 })

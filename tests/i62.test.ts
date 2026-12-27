@@ -38,3 +38,29 @@ it('plans single messages or one digest with unique open, unsent poll IDs only',
   expect(emailBatches('confirmed', daily, polls, history, 15)).toEqual([])
   expect(emailBatches('confirmed', daily, polls, [], 20)).toEqual([])
 })
+
+it('rechecks the current topic and opt-in on every retry, recording only confirmed deliveries', () => {
+  const inbox: string[][] = []
+  const history: { id: string, at: number }[] = []
+  let state = emailTransition(emailTransition('off', 'opt-in'), 'verified')
+  function dispatch(current: ReminderPoll, now: number, failed = false) {
+    const batches = emailBatches(state, pref, [current], history, now)
+    if (!failed) for (const batch of batches) {
+      inbox.push(batch)
+      history.push(...batch.map(id => ({ id, at: now })))
+    }
+    return batches
+  }
+
+  expect(dispatch(poll, 10, true)).toEqual([['road']])
+  expect(dispatch({ ...poll, version: 2, status: 'withdrawn' }, 11)).toEqual([])
+  const corrected = { ...poll, version: 3 }
+  expect(dispatch(corrected, 12)).toEqual([['road']])
+  expect(dispatch(corrected, 13)).toEqual([])
+  expect(dispatch({ ...poll, version: 4 }, 14)).toEqual([])
+  const other = { ...poll, id: 'rail' }
+  expect(dispatch(other, 15, true)).toEqual([['rail']])
+  state = emailTransition(state, 'cancel')
+  expect(dispatch(other, 16)).toEqual([])
+  expect(inbox).toEqual([['road']])
+})

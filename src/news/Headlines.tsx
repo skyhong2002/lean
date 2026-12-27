@@ -174,8 +174,10 @@ export function Headlines({onMedia,onMore,compact=false}:Props) {
   const [query,setQuery] = useState('')
   const [limit,setLimit] = useState(8)
   const term = query.trim().toLowerCase()
+  const names = new Map(media.map(({id,name})=>[id,name]))
   const stories = feed?.articles.filter(article=>
-    !term || [article.title,article.mediaTitle,article.media].some(text=>text.toLowerCase().includes(term))) ?? []
+    !term || [article.title,article.mediaTitle,article.media,names.get(article.media)]
+      .some(text=>text?.toLowerCase().includes(term))) ?? []
   const shown = stories.slice(0,compact ? 5 : limit)
   const unavailable = feed===null || feed?.articlesAvailable===false
   const list = <section className={'news-panel'+(compact?' news-compact':'')}>

@@ -43,7 +43,11 @@ export function Agenda({ items, onChoose }: Props) {
   useEffect(() => {
     if (!Number.isFinite(next)) return
     const timer = window.setTimeout(refresh, Math.min(next - Date.now(), 2_147_483_647))
-    return () => window.clearTimeout(timer)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [next, tick])
 
   if (!rows.length) return <p role="status">目前沒有開放作答的議題。</p>
