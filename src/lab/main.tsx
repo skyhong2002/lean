@@ -629,6 +629,14 @@ function Readers({ all, answers, save, focus, active }: Draft & { active: boolea
   const a = all.find(m=>m.id===first)?.id ?? all.find(m=>m.id!==second)?.id ?? ''
   const b = all.find(m=>m.id===second && m.id!==a)?.id ?? all.find(m=>m.id!==a)?.id ?? ''
   const [withdraw, choose] = useState('')
+  const [withdrawNotice, confirmWithdrawal] = useState('')
+  const [smallScreen] = useState(() => matchMedia('(max-width: 640px)'))
+  const [mobile, setMobile] = useState(smallScreen.matches)
+  useEffect(() => {
+    const resize = () => setMobile(smallScreen.matches)
+    smallScreen.addEventListener('change', resize)
+    return () => smallScreen.removeEventListener('change', resize)
+  }, [smallScreen])
   const [editing, edit] = useState('')
   const pair = [a, b].map((id) => all.find((m) => m.id === id))
   useEffect(() => {
@@ -654,20 +662,23 @@ function Readers({ all, answers, save, focus, active }: Draft & { active: boolea
             if (removed !== undefined)
               record((prev) => setAnswer(prev, item.id, removed ? [] : (answers[item.id] ?? [])))
             edit('')
+            confirmWithdrawal('')
             notify(item.name + ' · ' + msg)
             window.scrollTo(0, 0)
           }}
         />
       </div>
     )
+  // Keep keyboard navigation in the same order as the visible columns.
+  const masthead = live && !!all.length && <Masthead all={all} onPick={id => {
+    left(id)
+    right(id === b ? a : b)
+  }} />
   return (
     <>
       <h1 className="sr-only">讀者怎麼看這兩家媒體？</h1>
       <div className="reader-grid">
-        {live && !!all.length && <Masthead all={all} onPick={id => {
-          left(id)
-          right(id === b ? a : b)
-        }} />}
+        {!mobile && masthead}
         <div className="reader-center">
           <div className="reader-heading">
             <h2>讀者觀察</h2>
@@ -772,15 +783,19 @@ function Readers({ all, answers, save, focus, active }: Draft & { active: boolea
           {live && <details className="evidence">
             <summary>撤回先前的觀察</summary>
             <label>查詢本瀏覽器曾送出的媒體（含榜外）
-              <select value={withdraw} onChange={e=>choose(e.target.value)}>
+              <select value={withdraw} onChange={e=>{choose(e.target.value); confirmWithdrawal('')}}>
                 <option value="">請選擇媒體</option>
                 {ALL_MEDIA.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
             </label>
+            <div role="status">{withdrawNotice}</div>
             {withdraw && <Submit key={withdraw} id={withdraw} withdrawOnly back={(msg,removed)=>{
               choose('')
-              notify(msg)
-              if (removed) record(prev=>setAnswer(prev,withdraw,[]))
+              confirmWithdrawal(msg)
+              if (removed) {
+                notify('')
+                record(prev=>setAnswer(prev,withdraw,[]))
+              }
             }} />}
           </details>}
           {live && active && <EventStrip onMore={() => {location.hash='#news'}} />}
@@ -790,6 +805,7 @@ function Readers({ all, answers, save, focus, active }: Draft & { active: boolea
         {live && active && <aside className="reader-news" aria-label="最新報導">
           <Headlines compact onMore={() => {location.hash='#news'}} />
         </aside>}
+        {mobile && masthead}
       </div>
     </>
   )
@@ -992,6 +1008,10 @@ function App() {
   useEffect(() => title(tabs[tab]), [tab])
   const [focus, focusOn] = useState<{id:string; annotate?:boolean}>({ id: '' })
   const home = () => focusOn({id:''})
+  function annotate(id: string) {
+    focusOn({id, annotate:true})
+    location.hash = '#readers'
+  }
   const [initial] = useState(() => loadDraft(period))
   const [answers, save] = useState<Answers>(initial?.answers ?? {})
   const [keep, retain] = useState(!!initial)
@@ -1095,7 +1115,7 @@ function App() {
           </div>
           {tab === 5 && <>
             <h1 className="sr-only">新聞與同題報導</h1>
-            <Headlines />
+            <Headlines onMedia={all.length ? annotate : undefined} />
           </>}
         </NewsProvider>
         <div hidden={tab !== 2}>
@@ -1114,7 +1134,7 @@ function App() {
         {tab === 3 && dir.data?.ranking && <div className="insights live-sources">
           <h1>來源對照</h1>
           <p><a href="/previous/#/insights" target="_blank" rel="noopener noreferrer">查詢各頻道指定日期的影片與新聞收錄量 ↗</a></p>
-          <Traffic key={lookup.sequence} initialQuery={lookup.query} onMedia={id=>{focusOn({id,annotate:true}); location.hash='#readers'}} />
+          <Traffic key={lookup.sequence} initialQuery={lookup.query} onMedia={annotate} />
         </div>}
         {tab === 4 && <LiveGuide />}
         {tab < 2 && <p className="draft-note">觀察期間　{period} · 朋友對照和讀者觀察共用本頁選項。已送出的回覆需另行撤回。</p>}
