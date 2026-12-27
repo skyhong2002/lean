@@ -73,40 +73,36 @@
 .rank-meter i { display: block; background: var(--muted); height: 100%; border-radius: inherit; }
 .live-main .show-ranking { width: 100%; color: var(--accent); font-size: 13px; }
 .live-main .draft-note { margin-block: 24px 0; }
-.phone-edition { display: none; }
 #lean-masthead {
   grid-area: cloud; width: 100%; max-width: 1120px; margin: 0 auto 8px;
-  display: grid; align-items: center;
-  grid-template-columns: minmax(0,1fr) 192px minmax(0,1fr);
-  gap: 12px; text-align: center; min-height: 222px;
+  display: grid; align-items: center; align-content: center; container-type: inline-size;
+  grid-template-columns: repeat(4, minmax(0,1fr)) 208px repeat(4, minmax(0,1fr));
+  gap: 10px 4px; text-align: center; min-height: 222px;
 }
-.edition { grid-area: 1/2; }
+.edition { grid-area: 1/5/3/6; }
 .edition .wordmark { width: 132px; height: auto; margin-bottom: 6px; }
-.edition span, .edition time, .phone-edition time { display: block; }
+.edition span, .edition time { display: block; }
 .edition span { letter-spacing: .04em; }
-.edition time, .phone-edition time { font-size: 13px; line-height: 1.7; font-variant-numeric: tabular-nums; color: var(--muted); }
+.edition time { font-size: 13px; line-height: 1.7; font-variant-numeric: tabular-nums; color: var(--muted); }
 .edition a { display: inline-flex; min-height: 28px; align-items: center; font-size: 13px; }
-.outlet-cloud {
-  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px 4px;
-  align-items: center; min-width: 0; container-type: inline-size;
-}
+.outlet-cloud { display: contents; }
 .live-main .outlet-cloud button {
   background: none; color: var(--ink); flex-direction: column;
   padding: 0; gap: 4px; border: 0; min-height: 80px;
 }
 .live-main .outlet-cloud button:hover { color: var(--accent); background: var(--accent-soft); }
 .outlet-cloud button > span:last-child { text-wrap: balance; font-size: 13px; line-height: 1.3; }
-.outlet-cloud .media-mark { --mark-size: min(1em, 16cqw); font-size: inherit; border-radius: 20%; }
+.outlet-cloud .media-mark { --mark-size: min(1em, 6cqw); font-size: inherit; border-radius: 20%; }
 .outlet-cloud .media-mark::before { font-size: .34em; }
-.outlet-cloud button:nth-child(4n+2), .outlet-cloud:last-child button:nth-child(4n+3) { transform: translateY(-7px); }
-.outlet-cloud button:nth-child(4n+3), .outlet-cloud:last-child button:nth-child(4n+2) { transform: translateY(7px); }
+.outlet-cloud button:is(:nth-child(8n+2), :nth-child(8n+7)) { transform: translateY(-7px); }
+.outlet-cloud button:is(:nth-child(8n+3), :nth-child(8n+6)) { transform: translateY(7px); }
 @media (max-width: 1000px) {
   .reader-grid {
     grid-template-columns: minmax(0,1.9fr) minmax(220px,1fr);
     grid-template-areas: "cloud cloud" "center right" "center left";
     grid-template-rows: auto auto 1fr;
   }
-  #lean-masthead { grid-template-columns: minmax(0,1fr) 170px minmax(0,1fr); }
+  #lean-masthead { grid-template-columns: repeat(4, minmax(0,1fr)) 178px repeat(4, minmax(0,1fr)); }
   .outlet-cloud button > span:last-child { display: none; }
   .live-main .outlet-cloud button { min-height: 58px; }
   #lean-masthead { min-height: 162px; }
@@ -114,13 +110,24 @@
 @media (max-width: 640px) {
   .reader-grid { display: flex; flex-direction: column; gap: 28px; }
   .reader-grid > * { width: 100%; }
-  .phone-edition { order: -1; display: block; text-align: center; margin-bottom: -14px; }
-  .phone-edition > span { font-size: 16px; font-weight: 600; }
-  #lean-masthead { display: flex; flex-direction: column; }
-  .outlet-cloud { width: 100%; grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .live-main .outlet-cloud button { transform: none; min-height: 64px; }
-  .edition span:not([role]), .edition time { display: none; }
-  .edition .wordmark { width: 88px; margin: 0; }
+  #lean-masthead { display: block; min-height: 0; margin-bottom: -16px; }
+  .edition span[role="img"] { display: none; }
+  .edition span { font-size: 16px; font-weight: 600; letter-spacing: normal; }
+  .edition time { display: inline; }
+  .edition a { margin-left: 12px; }
+  .outlet-cloud {
+    display: flex; overflow-x: auto; gap: 4px; padding-block: 4px;
+    scroll-snap-type: x proximity; scrollbar-width: thin;
+  }
+  .live-main .outlet-cloud button {
+    flex: 0 0 76px; transform: none; min-height: 64px;
+    outline-offset: -2px; scroll-snap-align: start;
+  }
+  .outlet-cloud .media-mark { --mark-size: 38px; font-size: 38px; }
+  .outlet-cloud button > span:last-child {
+    display: block; max-width: 100%; overflow: hidden; white-space: nowrap;
+    text-overflow: ellipsis; font-size: 12px;
+  }
   .reader-ranking .rank-name small { display: inline; padding-left: 8px; }
   .live-main .reader-ranking .rows button { padding-block: 10px; }
 }

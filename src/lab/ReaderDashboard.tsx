@@ -22,31 +22,25 @@ export function Masthead({ all, onPick }: Picker) {
   const { data } = useMedia()
   if (!data) return null
   const ranked = all.filter(m => m.count && m.count > 0).sort((a,b) => b.count! - a.count!).slice(0,16)
-  const caption = <>
-    <span>同一家媒體，讀者怎麼看？</span>
-    <time dateTime={data.generatedAt}>{edition.format(new Date(data.generatedAt))} 更新</time>
-  </>
-  return <>
-    <div className="phone-edition">{caption}</div>
-    <div id="lean-masthead" aria-label="近 24 小時收錄量較多的媒體" role="group">
-      <div className="edition">
-        <span aria-label="Lean" role="img"><Wordmark /></span>
-        {caption}
-        <a href="#map">收錄排行 →</a>
-      </div>
-      {[0,1].map(side => <div key={side} className="outlet-cloud">
-        {ranked.filter((_,i) => i%2===side).map(m =>
-          <button key={m.id} type="button"
-            aria-label={`比較${m.name}，近 24 小時收錄 ${m.count} 篇`}
-            title={m.name+' · '+m.count+' 篇'}
-            style={{fontSize: (26 + 36 * Math.sqrt(m.count! / ranked[0].count!))+'px'}}
-            onClick={()=>{onPick(m.id); showPair()}}>
-            <MediaMark media={m} />
-            <span>{m.name}</span>
-          </button>)}
-      </div>)}
+  return <div id="lean-masthead" aria-label="近 24 小時收錄量較多的媒體" role="group">
+    <div className="edition">
+      <span aria-label="Lean" role="img"><Wordmark /></span>
+      <span>同一家媒體，讀者怎麼看？</span>
+      <time dateTime={data.generatedAt}>{edition.format(new Date(data.generatedAt))} 更新</time>
+      <a href="#map">收錄排行 →</a>
     </div>
-  </>
+    <div className="outlet-cloud">
+      {ranked.map(m =>
+        <button key={m.id} type="button"
+          aria-label={`比較${m.name}，近 24 小時收錄 ${m.count} 篇`}
+          title={m.name+' · '+m.count+' 篇'}
+          style={{fontSize: (26 + 36 * Math.sqrt(m.count! / ranked[0].count!))+'px'}}
+          onClick={()=>{onPick(m.id); showPair()}}>
+          <MediaMark media={m} />
+          <span>{m.name}</span>
+        </button>)}
+    </div>
+  </div>
 }
 
 export function OutletRanking({ all, first, second, onPick }: Picker & {first: string; second: string}) {

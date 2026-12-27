@@ -11,6 +11,12 @@ type Stats = {
   media: Entry[]
 }
 
+function iconVersion(row: Entry) {
+  const path = 'https://tag.observe.tw/favicons/' + row.media + '.png?v='
+  const version = typeof row.icon === 'string' && row.icon.startsWith(path) ? row.icon.slice(path.length) : ''
+  return /^[0-9a-f]{12}$/.test(version) ? version : null
+}
+
 // Only expose the public fields needed by Lean. In particular, never forward
 // political classifications, user headers, or arbitrary URLs.
 export function directory(source: Stats, now = Date.now(), ranking?: Ranking) {
@@ -29,10 +35,8 @@ export function directory(source: Stats, now = Date.now(), ranking?: Ranking) {
   const media = ids.flatMap(id => {
     const row = rows.get(id)
     if (!row || typeof row.title !== 'string' || !row.title.trim() || row.title.length > 60) return []
-    const path = 'https://tag.observe.tw/favicons/' + id + '.png?v='
-    const version = typeof row.icon === 'string' && row.icon.startsWith(path) ? row.icon.slice(path.length) : ''
     const last24h = !['failing','disabled'].includes(row.status ?? '') && Number.isSafeInteger(row.last24h) && row.last24h >= 0 ? row.last24h : null
-    return [{ id, name: row.title.trim(), last24h, version: /^[0-9a-f]{12}$/.test(version) ? version : null }]
+    return [{ id, name: row.title.trim(), last24h, version: iconVersion(row) }]
   })
   if (!media.length) throw Error('No matching media')
   return {ranking:roster, generatedAt:source.generatedAt, fetchedAt:new Date(now).toISOString(), last24h, publishingMedia24h, media}
@@ -57,21 +61,42 @@ export function loadDirectory(origin: string) {
     }
     return stats
   }
-  return async (fullCatalog = false) => {
+  function stats() {
     if (!pending || Date.now() >= expires) {
       expires = Date.now() + 5000
       pending = getStats()
     }
-    const [stats, ranking] = await Promise.all([pending,fullCatalog ? undefined : getRanking()])
-    return directory(stats,Date.now(),ranking)
+    return pending
   }
+  async function readDirectory(fullCatalog = false) {
+    const [source, ranking] = await Promise.all([stats(),fullCatalog ? undefined : getRanking()])
+    return directory(source,Date.now(),ranking)
+  }
+  async function image(id: string, version: string | null) {
+    if (!/^[a-z0-9_-]{1,64}$/.test(id)) return
+    if (version !== null) {
+      if (!ALL_MEDIA.some(m => m.id === id) || !/^[0-9a-f]{12}$/.test(version)) return
+    } else {
+      // Live news includes publishers outside the ballot. Only fetch a known
+      // PNG from the fixed upstream and verify its digest before serving it.
+      const source = await stats().catch(() => undefined)
+      if (!source || !Array.isArray(source.media)) return
+      const age = Date.now() - Date.parse(source.generatedAt)
+      if (!(age >= -30_000 && age <= 300_000)) return
+      const rows = source.media.filter(row => row?.media === id)
+      if (rows.length !== 1) return
+      version = iconVersion(rows[0])
+      if (!version) return
+    }
+    return mediaImage(id, origin, version)
+  }
+  return { readDirectory, image }
 }
 
 const icons = new Map<string, { data: Buffer; version: string }>()
 const inflight = new Map<string, Promise<Buffer | undefined>>()
 
-export async function mediaImage(id: string, origin: string, version: string | null) {
-  if (!ALL_MEDIA.some(m => m.id === id) || (version !== null && !/^[0-9a-f]{12}$/.test(version))) return
+async function mediaImage(id: string, origin: string, version: string) {
   const key = origin + '/' + id
   const cached = icons.get(key)
   if (cached && version === cached.version) return cached.data
@@ -83,7 +108,7 @@ export async function mediaImage(id: string, origin: string, version: string | n
   const data = await job
   if (!data) return
   const actual = createHash('sha256').update(data).digest('hex').slice(0,12)
-  if (version && actual !== version) return
+  if (actual !== version) return
   icons.set(key, { data, version: actual })
   return data
 }

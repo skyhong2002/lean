@@ -69,16 +69,6 @@ html:has(.live-header) { --header-height: 59px; }
 .live-search input::placeholder { color: var(--muted); }
 .live-header .live-search form button { width: 40px; }
 .live-actions { flex: none; }
-@media (min-width: 1024px) {
-  /* Keep a keyboard target for the footer’s back-to-top action. */
-  body:has(#lean-masthead) .live-header[data-at-top] .site-brand:not(:focus-visible) {
-    width: 0;
-    padding-inline: 0;
-    overflow: hidden;
-    opacity: 0;
-    pointer-events: none;
-  }
-}
 @media (min-width: 1280px) {
   .live-header nav a { padding-inline: 12px; }
 }

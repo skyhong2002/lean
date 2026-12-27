@@ -7,7 +7,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { beginGoogle, finishGoogle, type GoogleConfig } from './google.ts'
 import { derive, digest, open, random, seal, validDraft } from './privacy.ts'
-import { loadDirectory, mediaImage } from './media.ts'
+import { loadDirectory } from './media.ts'
 
 type Config = {
   origin: string
@@ -101,11 +101,11 @@ export function createApp(config: Config) {
   const dummy = random()
   const byId = db.prepare("SELECT id,username,name,theme,CASE WHEN google_id IS NULL THEN 'password' ELSE 'google' END AS provider FROM users WHERE id=?")
   const getNews = config.mediaOrigin && loadNews(config.mediaOrigin)
-  const getDirectory = config.mediaOrigin && loadDirectory(config.mediaOrigin)
+  const directorySource = config.mediaOrigin && loadDirectory(config.mediaOrigin)
   async function currentDirectory(fullCatalog = false) {
-    if (getDirectory) {
+    if (directorySource) {
       try {
-        const data = await getDirectory(fullCatalog)
+        const data = await directorySource.readDirectory(fullCatalog)
         const validFor = Date.parse(data.generatedAt) + 300000 - Date.now()
         if (validFor > 0) return {...data,validFor}
       } catch { /* The current selection requires both feeds. */ }
@@ -144,11 +144,11 @@ export function createApp(config: Config) {
         try { return send(await getNews()) }
         catch { throw new Failure(503, '無法取得最新新聞。') }
       }
-      if (get && path === '/api/media' && getDirectory) return send(await currentDirectory())
-      if (get && path === '/api/media/catalog' && getDirectory) return send(await currentDirectory(true))
+      if (get && path === '/api/media' && directorySource) return send(await currentDirectory())
+      if (get && path === '/api/media/catalog' && directorySource) return send(await currentDirectory(true))
       const icon = /^\/media\/([a-z0-9_-]+)\.png$/.exec(path)
-      if (get && icon && config.mediaOrigin) {
-        const data = await mediaImage(icon[1],config.mediaOrigin,url.searchParams.get('v'))
+      if (get && icon && directorySource) {
+        const data = await directorySource.image(icon[1],url.searchParams.get('v'))
         if (!data) throw new Failure(404, '圖示暫缺。')
         res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': url.searchParams.has('v') ? 'public, max-age=3600' : 'no-store' })
         res.end(data)
@@ -183,7 +183,7 @@ export function createApp(config: Config) {
           const withdrawing = body.action === 'withdraw'
           throttle((withdrawing ? 'withdraw:' : 'community:') + ip, withdrawing ? 150 : 60)
           // Withdrawal and private history must work even if either source is down.
-          if (getDirectory && body.action === 'submit') {
+          if (directorySource && body.action === 'submit') {
             const accepted = group.retry(body)
             if (accepted) return send(accepted)
             try {
