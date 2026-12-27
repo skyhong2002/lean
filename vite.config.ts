@@ -25,8 +25,16 @@ export default defineConfig(({ command, mode }) => {
   const withIcons = command === 'build' && mode === 'with-icons'
   return {
     define: { __LEAN_ICONS__: JSON.stringify(withIcons ? localIcons() : {}) },
-    build: { outDir: withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist' },
+    build: { outDir: mode === 'lab' ? 'private/lab' : withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist' },
     plugins: [
+      mode === 'lab' && {
+        name: 'lean-reader-lab',
+        transformIndexHtml: {
+          order: 'pre',
+          handler: html => html.replace('/src/main.tsx', '/src/lab/main.tsx')
+            .replace(/<meta name="description".*?>/, '<meta name="robots" content="noindex,nofollow">'),
+        },
+      },
       react(),
       viteSingleFile({ useRecommendedBuildConfig: false }),
       {
