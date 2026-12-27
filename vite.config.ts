@@ -23,16 +23,19 @@ function localIcons() {
 
 export default defineConfig(({ command, mode }) => {
   const withIcons = command === 'build' && mode === 'with-icons'
+  const reader = mode === 'live' || mode === 'lab'
   return {
     define: { __LEAN_ICONS__: JSON.stringify(withIcons ? localIcons() : {}) },
-    build: { outDir: mode === 'lab' ? 'private/lab' : withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist' },
+    build: { outDir: reader ? 'private/' + mode : withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist' },
     plugins: [
-      mode === 'lab' && {
+      reader && {
         name: 'lean-reader-lab',
         transformIndexHtml: {
           order: 'pre',
           handler: html => html.replace('/src/main.tsx', '/src/lab/main.tsx')
-            .replace(/<meta name="description".*?>/, '<meta name="robots" content="noindex,nofollow">'),
+            .replace(/<meta name="description".*?>/, mode === 'lab'
+              ? '<meta name="robots" content="noindex,nofollow">'
+              : '<meta name="description" content="看看讀者怎麼看台灣媒體，邀朋友各自選擇，再對照彼此的觀察。"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/pwa/icon-192.png">'),
         },
       },
       react(),

@@ -6,17 +6,29 @@ export function useReaders() {
   const [reports, set] = useState<Pick<Report, 'id' | 'total' | 'counts'>[]>([])
   const [state, status] = useState('連線中…')
   useEffect(() => {
-    const events = new EventSource('/api/readers')
-    events.onmessage = (e) => {
-      const values = JSON.parse(e.data)
-      set(values)
-      status(values.length ? '即時連線中' : '還沒有人送出觀察')
+    let retry: number | undefined
+    let events: EventSource
+    function connect() {
+      events = new EventSource('/api/readers')
+      events.onmessage = (e) => {
+        const values = JSON.parse(e.data)
+        set(values)
+        status(values.length ? '即時連線中' : '還沒有人送出觀察')
+      }
+      events.onerror = () => {
+        set([])
+        status('連線中斷，正在重新連線…')
+        // HTTP 429 and 503 close the stream permanently. For network
+        // interruptions EventSource already retries the connection itself.
+        if (events.readyState === EventSource.CLOSED) retry = window.setTimeout(connect, 5000)
+      }
     }
-    events.onerror = () => {
-      set([])
-      status('連線中斷，正在重新連線…')
+    connect()
+    return () => {
+      clearTimeout(retry)
+      events.onerror = null
+      events.close()
     }
-    return () => events.close()
   }, [])
   return { reports, state }
 }
@@ -96,8 +108,7 @@ export function Submit({
   return (
     <>
       <p>
-        送出後立即計入這家媒體的統計。人數少時，別人可能從變化猜到你的答案。試用站只存於記憶體，最長 28
-        天，服務重啟即清空。瀏覽器保留撤回憑證，清除後無法撤回。
+        送出後，所有人都能立即看到這家媒體的統計。人數少時，別人可能從變化猜到你的答案。回覆只存於伺服器記憶體，最長 28 天，服務重啟即清空。可在同一瀏覽器修改或撤回，清除網站資料後就無法撤回。
       </p>
       <div className="actions">
         <button className="primary" disabled={busy || !choices?.length} onClick={() => send(false)}>

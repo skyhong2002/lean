@@ -4,16 +4,15 @@
 
 Lean 是 Come Out 的媒體認知專案。我們想讓每個人描述自己在一段時間內看到的報導觀點，並讓讀者看見彼此在哪裡有共識、在哪裡有分歧。
 
-在[即時看板](https://lean.comeout.tw/)查看已公開的讀者分布、新聞收錄量和同題報導。選擇[貢獻觀察](https://lean.comeout.tw/#/contribute)後，再回顧近 28 天接觸到的政治報導。可搜尋、改答或略過，只標註熟悉的媒體。**訪客也能作答、看總覽和製作圖卡。** 每張圖卡最多 8 家，超過會自動分張。在總覽檢查內容、勾選同意並按下提交後，回答才會納入群體統計。可在同一瀏覽器撤回，私人紀錄獨立保存。
+在[讀者觀察](https://lean.comeout.tw/#readers)選兩家媒體，看看近 28 天讀者對政治報導的印象。按「送出並更新統計」才會加入這家媒體的公開分布。第一份回覆就計入，在原瀏覽器可以改答或撤回。沒有回覆的欄位保留空白。篇數與回覆數分開計算。
 
-- [群體分布](https://lean.comeout.tw/#/public)可選兩家媒體，對照通過門檻和人工審核的結果。破折號代表缺少公開資料。
-- [新聞與議題](https://lean.comeout.tw/#/topics)提供近期報導、同題標題和逐時收錄量。另有使用核准資料的議題與盲測區。
-- [媒體規模](https://lean.comeout.tw/#/insights)將新聞篇數、影片與流量分開呈現。後兩者連回原站查詢。
-- [偏好清單](https://lean.comeout.tw/#/studio)可做推薦分層、偏好對照或個人識別圖。這些選擇留在當頁。
+- [朋友對照](https://lean.comeout.tw/#friends)讓兩個人各自作答。先傳只有媒體名單的邀請，再交換各自選擇分享的文字卡。
+- [媒體地圖](https://lean.comeout.tw/#map)以面積呈現近 24 小時新聞收錄量。點選媒體可以回到讀者觀察。
+- [舊版帳號與紀錄](https://lean.comeout.tw/previous/#/contribute)保留原來的登入、查閱、刪除與撤回功能。舊版回答不會轉入即時統計。
 
 [各里程碑功能與待驗證項目](docs/milestones.md) · [資料來源與使用界線](docs/data-sources.md)
 
-## 個人紀錄
+## 舊版個人紀錄
 
 登入後，在總覽按「儲存這次回答」，才會把本次標註存進帳號。每個帳號最多保留 100 筆。換裝置登入同一帳號後，可在「作答紀錄」重新整理、查看、載入或刪除。未儲存的回答只留在當前頁面，重新整理網頁或關閉頁面就會清除。
 
@@ -21,7 +20,13 @@ Lean 是 Come Out 的媒體認知專案。我們想讓每個人描述自己在�
 - **Google 登入**　網站啟用時才會顯示。前往 Google 會離開本頁，建議在作答前登入。
 - **帳號設定**　可更改顯示名稱、選擇跟隨系統或淺色、深色模式，也能登出或刪除帳號。儲存、分享與刪除的影響詳見[隱私設計](docs/privacy.md)。
 
-## 在本機使用
+## 建置公開即時版
+
+用 Node.js 24 執行 `npm ci` 和 `npm run build:live`，網站檔案在 `private/live/`。將 `LEAN_ORIGIN` 設為公開的 HTTPS origin，`LEAN_SOCKET` 設為受限目錄中的 Unix socket 絕對路徑，再以單一行程執行 `node server/readers.ts`。反向代理只將 `/api/readers` 和 `/api/readers/current` 交給這個服務，關閉串流緩衝並限制請求頻率，不轉送帳號 Cookie。媒體資料和圖示仍由原服務提供。以 `npm run build -- --base=/previous/ --outDir private/previous` 建置舊版，將頁面保留在 `/previous/` 與 `/previous/method/`。設定 `LEAN_COMMUNITY=0` 停止舊版收件後仍支援撤回。
+
+回覆只存於這個行程的記憶體，最長 28 天，重啟時清除。請勿把舊版資料或私人試用回覆匯入即時統計。
+
+## 在本機使用舊版與離線工具
 
 使用 Node.js 24 和 npm。在專案目錄安裝套件並啟動開發用 API。
 

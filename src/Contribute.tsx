@@ -172,6 +172,7 @@ export function Contribute(props:ContributeProps) {
             : data.active ? '今日開放自願提交' : '目前未開放提交'}</h2>
           <p>點媒體名稱可逐家查看選項說明。在清單或逐家標註時，回答只留在本頁，重新整理會清除草稿。</p>
           {web && (closed ? <p>仍可查看、分享或儲存這份回答。在總覽清除本輪回答可開始新一期，已儲存的紀錄會保留。</p>
+            : data && !data.active ? <p>可在總覽撤回原本的回答。舊版紀錄不會計入即時統計。</p>
             : <p>在總覽核對、勾選同意並提交，才會納入統計。回答自收件日台灣零時起保存 90 天，可在同一瀏覽器撤回。分布經人工審核後才公開。</p>)}
           <button className="dash-link" onClick={()=>onExplore('home')}>回即時看板 <ArrowRight size={15}/></button>
         </section>

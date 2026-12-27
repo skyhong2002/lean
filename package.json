@@ -12,11 +12,12 @@
     "build": "tsc --noEmit && vite build",
     "build:icons": "tsc --noEmit && vite build --mode with-icons",
     "build:research": "vite build --mode research",
-    "pretest:e2e": "npm run build:research",
+    "pretest:e2e": "npm run build:research && vite build --mode live",
     "preview": "vite preview",
     "test": "vitest run tests",
     "test:e2e": "playwright test",
     "server": "node server/start.ts",
+    "build:live": "tsc --noEmit && vite build --mode live",
     "build:lab": "tsc --noEmit && vite build --mode lab"
   },
   "dependencies": {
