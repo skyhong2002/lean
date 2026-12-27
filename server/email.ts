@@ -22,10 +22,19 @@ export function emailBatches(
   deliveries: readonly ReminderDelivery[], now: number,
 ): string[][] {
   if (state !== 'confirmed') return []
-  const ids = new Set<string>()
+  // Never fall back to a superseded poll. Tied copies must all be eligible.
+  const byId = new Map<string, ReminderPoll[]>()
   for (const poll of polls) {
-    if (reminderDue(poll, preference, deliveries, now)) ids.add(poll.id)
+    const revisions = byId.get(poll.id)
+    if (revisions) revisions.push(poll)
+    else byId.set(poll.id, [poll])
   }
-  if (!ids.size) return []
-  return preference.frequency === 'each' ? Array.from(ids, id => [id]) : [[...ids]]
+  const ids: string[] = []
+  for (const [id, revisions] of byId) {
+    const newest = revisions.reduce((version, poll) => Math.max(version, poll.version), 0)
+    const current = revisions.filter(poll => poll.version === newest)
+    if (current.length && current.every(poll => reminderDue(poll, preference, deliveries, now))) ids.push(id)
+  }
+  if (!ids.length) return []
+  return preference.frequency === 'each' ? ids.map(id => [id]) : [ids]
 }

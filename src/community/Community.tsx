@@ -11,7 +11,7 @@ import './community.css'
 export function Community(props:BallotProps) {
   const { period } = props
   const [view,setView] = useState(period)
-  const [snapshot,setSnapshot] = useState<Snapshot & {view:string}>()
+  const [snapshot,setSnapshot] = useState<Snapshot & {view:string; attempt:number}>()
   const [failed,setFailed] = useState(false)
   const [attempt,setAttempt] = useState(0)
   const [show,setShow] = useState(false)
@@ -31,7 +31,7 @@ export function Community(props:BallotProps) {
         const result:Snapshot = await r.json()
         if (!active) return
         if (result.withdrawn && receipt) forgetReceipt(period,receipt)
-        setSnapshot({...result,view})
+        setSnapshot({...result,view,attempt})
         setFailed(false)
       } catch {
         if (active) { setFailed(true); setSnapshot(undefined) }
@@ -53,7 +53,7 @@ export function Community(props:BallotProps) {
     {(snapshot.active || windows.length > 0 || paused) &&
       <details onToggle={event=>setShow(event.currentTarget.open)}>
         <summary>查看已公開的群體分布</summary>
-        {show && (paused ? <p>目前暫停發布。</p> : <>
+        {show && (snapshot.attempt !== attempt ? <p>更新中…</p> : paused ? <p>目前暫停發布。</p> : <>
           <Timeline windows={windows} period={view} onChange={setView}/>
           {view !== snapshot.view ? <p>更新中…</p> : <>
             {view === period && <Compare {...props} reports={reports} windowInfo={selected}/>}

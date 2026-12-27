@@ -64,3 +64,17 @@ it('rechecks the current topic and opt-in on every retry, recording only confirm
   expect(dispatch(other, 16)).toEqual([])
   expect(inbox).toEqual([['road']])
 })
+
+it('checks the newest revision before planning a retry, regardless of batch order', () => {
+  const other = { ...poll, id: 'rail' }
+  const withdrawn = { ...poll, version: 2, status: 'withdrawn' } as const
+  for (const latest of [withdrawn, { ...poll, version: 2, closesAt: 15 }, { ...poll, version: 2, subject: '教育' }]) {
+    for (const polls of [[poll, latest], [latest, poll]]) {
+      expect(emailBatches('confirmed', pref, [...polls, other], [], 15)).toEqual([['rail']])
+    }
+  }
+  const restored = { ...poll, version: 3 }
+  expect(emailBatches('confirmed', { ...pref, frequency: 'daily' }, [withdrawn, other, restored], [], 15))
+    .toEqual([['road', 'rail']])
+  expect(emailBatches('confirmed', pref, [restored, { ...withdrawn, version: 3 }], [], 15)).toEqual([])
+})
