@@ -9,9 +9,9 @@ import './home-results.css'
 const directions = OPTIONS.slice(0,4)
 const pageSize = 8
 
-type Props = { publication: ReturnType<typeof usePublic>; onMore: (id:string) => void }
+type Props = { onRound: (ids:string[]) => void; publication: ReturnType<typeof usePublic>; onMore: (id:string) => void }
 
-export function HomeResults({publication,onMore}: Props) {
+export function HomeResults({publication,onMore,onRound}: Props) {
   const {media,data} = useMedia()
   const {reports,selected,state,failed,retry} = publication
   const [requested,setRequested] = useState(0)
@@ -25,6 +25,8 @@ export function HomeResults({publication,onMore}: Props) {
   const page = Math.min(requested,Math.max(0,pages-1))
   const start = page*pageSize
   const visible = rows.slice(start,start+pageSize)
+  const current = visible.filter(row => media.some(m => m.id === row.item.id)).map(row => row.item.id)
+  const hasResults = visible.some(row=>row.report)
   return <section className="dash-card home-results" aria-label="讀者觀察分布">
     <div className="dash-top">
       <h2><ChartNoAxesColumn size={19} aria-hidden="true"/>讀者觀察分布</h2>
@@ -32,7 +34,11 @@ export function HomeResults({publication,onMore}: Props) {
         {failed && <button type="button" className="dash-link" onClick={retry}>重試分布</button>}
       </span>
     </div>
-    <p>{selected ? '已公開的媒體優先顯示，各組按近 24 小時收錄篇數排列。' : '每家至少 20 份回覆，通過隱私檢查與人工審核後才公布。'}「—」表示尚無資料。</p>
+    <p>{hasResults && '已有分布的媒體優先顯示，各組按近 24 小時收錄篇數排列。'}「—」表示尚無資料。</p>
+    {!!current.length && location.protocol !== 'file:' && <div className="round-summary">
+      <strong>同一家媒體，大家看到的觀點一樣嗎？</strong>
+      <button type="button" className="dash-link" onClick={()=>onRound(current)}>說說你對這 {current.length} 家的看法 →</button>
+    </div>}
     {!media.length && <DirectoryStatus/>}
     {!!rows.length && <>
       <table aria-label="各媒體收錄篇數與讀者觀點占比">
@@ -57,7 +63,8 @@ export function HomeResults({publication,onMore}: Props) {
               const ratio = report && (report.counts[id]/report.total*100).toFixed(1)+'%'
               return <td key={id} data-choice={id}>
                 <small aria-hidden="true">{label}</small>
-                {ratio ? <>{ratio}<span className="result-track" aria-hidden="true"><i style={{width:ratio}}/></span></> : '—'}
+                {ratio ?? '—'}
+                <span className="result-track" aria-hidden="true">{ratio && <i style={{width:ratio}}/>}</span>
               </td>
             })}
           </tr>
@@ -71,6 +78,6 @@ export function HomeResults({publication,onMore}: Props) {
         </>}
       </div>
     </>}
-    <p>各方向占該家回覆數的比例，含略過。可複選，合計可能超過 100%。自願回覆不代表全民意見。</p>
+    {hasResults && <p>各方向占該家回覆數的比例，含略過。可複選，合計可能超過 100%。自願回覆不代表全民意見。</p>}
   </section>
 }

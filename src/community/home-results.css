@@ -71,4 +71,5 @@
   .home-results [data-choice] { text-align: center; }
   .home-results p { margin-inline: 12px; }
   .home-results .dash-pager { border-top: 0; }
+  .home-results .round-summary { padding-inline:12px; gap:2px }
 }

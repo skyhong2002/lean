@@ -9,6 +9,7 @@ type ResultsProps = {
   community?: React.ReactNode
   canReset: boolean
   period: string
+  round?: string[]
   report: ReturnType<typeof summary>
   onClear: (id: string) => void
   onClearAll: () => void
@@ -16,8 +17,9 @@ type ResultsProps = {
   onShare: () => void
 }
 
-export function Results({ save, community, canReset, period, report, onClear, onClearAll, onEdit, onShare }: ResultsProps) {
+export function Results({ save, community, canReset, period, report, round = [], onClear, onClearAll, onEdit, onShare }: ResultsProps) {
   const { groups, answered, pending, skipped } = report
+  const next = pending.find(m=>!round.length || round.includes(m.id))
   const total = answered.length + pending.length + skipped.length
   const multiple = groups.reduce((sum, g) => sum + g.items.length, 0) > answered.length
   const focusPending = useRef<string | null>(null)
@@ -56,7 +58,7 @@ export function Results({ save, community, canReset, period, report, onClear, on
           <p>{QUESTION}</p>
         </div>
         <div className="flow-actions">
-          {pending.length > 0 && <button className="btn" onClick={() => onEdit(pending[0].id)}>
+          {next && <button className="btn" onClick={() => onEdit(next.id)}>
             繼續標註 <ArrowRight size={18} />
           </button>}
           {answered.length > 0 && <button className="btn btn-primary" onClick={onShare}>

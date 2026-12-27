@@ -29,7 +29,7 @@ function Invite() {
   </div>
 }
 
-export function Home({onExplore}:{onExplore:(page:Page,detail?:string)=>void}) {
+export function Home({onExplore,onRound}:{onRound:(ids:string[])=>void; onExplore:(page:Page,detail?:string)=>void}) {
   const {media,data,live,error} = useMedia()
   const publication = usePublic()
   const web = location.protocol!=='file:'
@@ -58,7 +58,7 @@ export function Home({onExplore}:{onExplore:(page:Page,detail?:string)=>void}) {
     </div>
     <div className="dash-source">{live && <>前兩項為<a href="https://tag.observe.tw/" target="_blank" rel="noreferrer">新文易數</a>全站統計。</>}<a href="#method">資料與計算說明</a></div>
     <div className="dash-lead">
-      <HomeResults publication={publication} onMore={id=>onExplore('public',id)}/>
+      <HomeResults onRound={onRound} publication={publication} onMore={id=>onExplore('public',id)}/>
       <div className="dash-side">
         {live && <Headlines compact onMore={()=>onExplore('topics')}/>}
         {web && <button className="dash-card dash-route" onClick={()=>onExplore('public')}>
