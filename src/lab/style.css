@@ -107,6 +107,10 @@ nav a[aria-current] {
 main.wrap {
   padding-top: clamp(30px, 5vw, 80px);
 }
+footer a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 footer {
   margin: 64px 0 20px;
   padding: 20px 0;

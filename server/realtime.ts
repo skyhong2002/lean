@@ -2,9 +2,9 @@ import { ALL_MEDIA } from '../src/catalog.ts'
 import { OPTIONS, observationPeriod, type Choice } from '../src/model.ts'
 import { digest, validDraft } from './privacy.ts'
 
-// Isolated live preview. Never query or repurpose submissions collected
+// Isolated live responses. Never query or repurpose submissions collected
 // under the earlier consent terms. Keep no names, IPs or submission log.
-export function realtime() {
+export function realtime(limit = 50_000) {
   const rows = new Map<string, { id: string; choices: Choice[]; expires: number }>()
   function expire(now = Date.now()) {
     let changed = false
@@ -31,6 +31,7 @@ export function realtime() {
       return true
     }
     if (consent !== true || !validDraft(observationPeriod(), { [id]: choices })) return false
+    if (rows.size >= limit && !rows.has(key)) return 'full'
     rows.set(key, { id, choices: [...(choices as Choice[])], expires: now + 28 * 86400000 })
     return true
   }

@@ -19,7 +19,10 @@ import {
 import { readRound, roundHash } from '../round'
 import { cardText, drawCard } from '../card'
 import { classify, recoverCard, type Outlet } from './model'
+import { previousPath } from './links'
 import './style.css'
+
+const live = import.meta.env.MODE === 'live'
 
 const tabs = ['朋友對照', '讀者觀察', '媒體地圖']
 const paths = ['#friends', '#readers', '#map']
@@ -924,9 +927,11 @@ function App() {
       return false
     }
   })
-  const tab = !hash ? 1 : Math.max(0, paths.indexOf(hash))
+  const tab = hash.startsWith('#/contribute/') || hash === '#friends' ? 0 : hash === '#map' ? 2 : 1
   useEffect(() => {
     function route() {
+      const previous = live && previousPath(location.hash)
+      if (previous) return location.replace(previous)
       navigate(location.hash)
       if (location.hash.startsWith('#/contribute/')) {
         recover(undefined)
@@ -1055,7 +1060,8 @@ function App() {
         {tab !== 2 && <p className="draft-note">朋友對照和讀者觀察共用本頁選項。已送出的回覆需另行撤回。</p>}
         <footer>
           {tab !== 2 && <span>觀察期間　{period}</span>}
-          <span>私人試用 · 只有按下送出的觀察會計入統計</span>
+          <span>{!live && '私人試用 · '}只有按下送出的觀察會計入統計</span>
+          {live && <a href="/previous/#/contribute">舊版帳號與撤回紀錄</a>}
           <span>篇數來源　新文易數 {time}</span>
         </footer>
       </main>
@@ -1063,4 +1069,6 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+const previous = live && previousPath(location.hash)
+if (previous) location.replace(previous)
+else createRoot(document.getElementById('root')!).render(<App />)
