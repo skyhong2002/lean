@@ -7,8 +7,10 @@ Lean 是 Come Out 的媒體認知專案。我們想讓每個人描述自己在�
 在[讀者觀察](https://lean.comeout.tw/#readers)選兩家媒體，看看近 28 天讀者對政治報導的印象。按「送出並更新統計」才會加入這家媒體的公開分布。第一份回覆就計入，在原瀏覽器可以改答或撤回。沒有回覆的欄位保留空白。篇數與回覆數分開計算。
 
 - [朋友對照](https://lean.comeout.tw/#friends)讓兩個人各自作答。先傳只有媒體名單的邀請，再交換各自選擇分享的文字卡。
+- [即時新聞](https://lean.comeout.tw/#news)可以搜尋新文易數收錄的標題、展開同題報導，比較不同媒體的用詞。
 - [媒體地圖](https://lean.comeout.tw/#map)以面積呈現近 24 小時新聞收錄量。點選媒體可以回到讀者觀察。
 - [來源對照](https://lean.comeout.tw/#sources)依網站雷達新聞前 30 名，並列各站台灣月造訪估算、新文易數文章與有影頻道。可依媒體、網域或頻道搜尋，或開啟[來源清單 JSON](https://lean.comeout.tw/api/media)。
+- [說明](https://lean.comeout.tw/#guide)整理各頁資料來源、計算方式、隱私與撤回步驟。
 - [舊版帳號與紀錄](https://lean.comeout.tw/previous/#/contribute)保留原來的登入、查閱、刪除與撤回功能。舊版回答不會轉入即時統計。
 
 [各里程碑功能與待驗證項目](docs/milestones.md) · [資料來源與使用界線](docs/data-sources.md)

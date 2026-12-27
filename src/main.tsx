@@ -23,6 +23,7 @@ import { api, bindAccount, type Session, type Saved, type User } from './api'
 import './flow.css'
 import { useGuide, MethodPage, type Page } from './Method'
 import { SiteFooter } from './SiteFooter'
+import './tools.css'
 
 import { readRound, roundHash } from './round'
 
@@ -271,12 +272,12 @@ function App() {
   const results = () => navigate('results')
   return (
     <Directory.Provider value={directory}>
-      {import.meta.env.BASE_URL === '/previous/' && <p className="local-notice">
-        舊版紀錄與工具。要撤回舊回答，請到「貢獻觀察」的「查看總覽」。 <a href="/">回到即時版</a>
-      </p>}
       <Header page={page} guide={guide} user={user} online={!!session}
         onExplore={explore} onAccount={navigate} onSignOut={() => setUser(null)} onHome={() => navigate('home')} answered={Object.keys(answers).length} total={MEDIA.length}
         onResults={results} onStudy={() => navigate('study')} />
+      {import.meta.env.BASE_URL === '/previous/' && <p className="local-notice">
+        舊版紀錄與工具。要撤回舊回答，請到「貢獻觀察」的「查看總覽」。 <a href="/">回到即時版</a>
+      </p>}
       <div hidden={guide.visible} ref={focusTarget} tabIndex={-1} className="page-content">
         {notice && <p className="local-notice" role="alert">{notice}</p>}
         {page !== 'home' && !!missing.length && !!MEDIA.length && <div className="local-notice">

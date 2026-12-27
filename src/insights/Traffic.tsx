@@ -16,9 +16,9 @@ const stamp = new Intl.DateTimeFormat('zh-TW', {
 })
 const normalize = (value:string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g,'').replaceAll('臺','台')
 
-export function Traffic({onMedia}: {onMedia?: (id:string)=>void}) {
+export function Traffic({onMedia, initialQuery = ''}: {onMedia?: (id:string)=>void; initialQuery?: string}) {
   const { media, data } = useMedia()
-  const [query,setQuery] = useState('')
+  const [query,setQuery] = useState(initialQuery)
   const ranking = data?.ranking
   if (data && ranking) {
     const { sites, month, fetchedAt } = ranking
