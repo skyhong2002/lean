@@ -34,18 +34,17 @@ export function HomeResults({publication,onMore,onRound}: Props) {
         {failed && <button type="button" className="dash-link" onClick={retry}>重試分布</button>}
       </span>
     </div>
-    <p>{hasResults ? '已公開的媒體優先顯示，各組按近 24 小時收錄篇數排列。「—」表示尚無資料。' :
-      '本頁尚無公開分布。每家至少 20 份回覆，通過隱私檢查與人工審核後才公布。'}</p>
+    <p>{hasResults && '已有分布的媒體優先顯示，各組按近 24 小時收錄篇數排列。'}「—」表示尚無資料。</p>
     {!!current.length && location.protocol !== 'file:' && <div className="round-summary">
       <strong>同一家媒體，大家看到的觀點一樣嗎？</strong>
       <button type="button" className="dash-link" onClick={()=>onRound(current)}>說說你對這 {current.length} 家的看法 →</button>
     </div>}
     {!media.length && <DirectoryStatus/>}
     {!!rows.length && <>
-      <table className={hasResults ? undefined : 'roster-only'} aria-label={hasResults ? '各媒體收錄篇數與讀者觀點占比' : '本組媒體近 24 小時收錄篇數'}>
+      <table aria-label="各媒體收錄篇數與讀者觀點占比">
         <thead><tr>
-          <th scope="col">媒體</th><th scope="col">24 小時收錄</th>{hasResults && <th scope="col">回覆數</th>}
-          {hasResults && directions.map(o=><th scope="col" key={o.id}>{o.label}</th>)}
+          <th scope="col">媒體</th><th scope="col">24 小時收錄</th><th scope="col">回覆數</th>
+          {directions.map(o=><th scope="col" key={o.id}>{o.label}</th>)}
         </tr></thead>
         <tbody>{visible.map(({item,volume,report})=>{
           const name = <><MediaMark media={item}/><span>{item.name}</span></>
@@ -59,12 +58,13 @@ export function HomeResults({publication,onMore,onRound}: Props) {
                 <span className="result-track" aria-hidden="true"><i style={{width:volume/peak*100+'%'}}/></span>
               </>}
             </td>
-            {hasResults && <td><small aria-hidden="true">回覆數</small>{report ? report.total.toLocaleString('zh-TW')+' 份' : '—'}</td>}
-            {hasResults && directions.map(({id,label})=>{
+            <td><small aria-hidden="true">回覆數</small>{report ? report.total.toLocaleString('zh-TW')+' 份' : '—'}</td>
+            {directions.map(({id,label})=>{
               const ratio = report && (report.counts[id]/report.total*100).toFixed(1)+'%'
               return <td key={id} data-choice={id}>
                 <small aria-hidden="true">{label}</small>
-                {ratio ? <>{ratio}<span className="result-track" aria-hidden="true"><i style={{width:ratio}}/></span></> : '—'}
+                {ratio ?? '—'}
+                <span className="result-track" aria-hidden="true">{ratio && <i style={{width:ratio}}/>}</span>
               </td>
             })}
           </tr>
