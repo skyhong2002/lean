@@ -93,3 +93,32 @@ it('有影頭像須符合核對的頻道、YouTube ID、固定路徑和圖檔版
     await app.close()
   }
 })
+
+it('整表冷啟動限制並行查詢，重複的頻道請求共享同一份結果', async () => {
+  const { channelAvatars } = await import('../server/media')
+  const { rankedChannels } = await import('../src/insights/rankedChannels')
+  const channels = Object.values(rankedChannels).flat()
+  const png = Buffer.from('89504e470d0a1a0a', 'hex')
+  const revision = createHash('sha256').update(png).digest('hex')
+  let active = 0
+  let peak = 0
+  const upstream = vi.fn(async (url: URL) => {
+    peak = Math.max(peak, ++active)
+    await new Promise(resolve => setImmediate(resolve))
+    active--
+    if (url.pathname !== '/api/v1/channels') return new Response(png,{headers:{'Content-Type':'image/png'}})
+    const { id, youtubeId } = channels.find(c => c.youtubeId === url.searchParams.get('q'))!
+    const avatar = { revision, url:'/media/channels/'+id+'/'+revision+'.png' }
+    return Response.json({data:{rows:[{id:Number(id),youtubeId,avatar}]}})
+  })
+  vi.stubGlobal('fetch',upstream)
+  try {
+    const get = channelAvatars()
+    const results = await Promise.all([...channels,...channels].map(channel=>get(channel.id)))
+    expect(peak).toBeLessThanOrEqual(4)
+    expect(upstream).toHaveBeenCalledTimes(channels.length * 2)
+    expect(results.every(result=>result?.equals(png))).toBe(true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

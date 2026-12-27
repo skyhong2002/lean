@@ -138,12 +138,27 @@ async function fetchAvatar(id: string, youtubeId: string) {
 
 export function channelAvatars() {
   const cache = new Map<string, { expires: number; image: Promise<Buffer | undefined> }>()
+  // A single table can request every channel at once. Limit concurrent lookups
+  // across all visitors, including the PNG download for each matched channel.
+  let active = 0
+  const waiting: Array<() => void> = []
+  async function load(id: string, youtubeId: string) {
+    if (active < 4) active++
+    else await new Promise<void>(resolve => waiting.push(resolve))
+    try {
+      return await fetchAvatar(id, youtubeId)
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else active--
+    }
+  }
   return (id: string) => {
     const youtubeId = youtubeIds.get(id)
     if (!youtubeId) return
     const cached = cache.get(id)
     if (cached && cached.expires > Date.now()) return cached.image
-    const entry = { expires: Date.now() + 3600000, image: fetchAvatar(id, youtubeId) }
+    const entry = { expires: Date.now() + 3600000, image: load(id, youtubeId) }
     cache.set(id, entry)
     // Share concurrent requests and retry missing images sooner.
     entry.image.then(image => { if (!image) entry.expires = Date.now() + 60000 })
