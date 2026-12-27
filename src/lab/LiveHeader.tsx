@@ -33,22 +33,6 @@ function ThemeSwitch() {
 type Props = { tab: number; onSearch: (query: string) => void; onHome: () => void }
 
 export function LiveHeader({ tab, onSearch, onHome }: Props) {
-  const [pastMark, setPastMark] = useState(false)
-  const bar = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    if (tab !== 1) return
-    function update() {
-      const mark = document.getElementById('lean-masthead')
-      setPastMark(mark ? mark.getBoundingClientRect().bottom <= (bar.current?.offsetHeight ?? 0) : window.scrollY > 0)
-    }
-    update()
-    window.addEventListener('scroll', update, { passive: true })
-    window.addEventListener('resize', update)
-    return () => {
-      window.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
-    }
-  }, [tab])
   const [open, setOpen] = useState<'search' | 'menu' | null>(null)
   const menu = useRef<HTMLDivElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -94,7 +78,7 @@ export function LiveHeader({ tab, onSearch, onHome }: Props) {
   const MenuIcon = expanded ? X : Menu
   const SearchIcon = searching ? X : Search
   return (
-    <header ref={bar} data-site-header className="live-header" data-at-top={tab === 1 && !pastMark || undefined}>
+    <header data-site-header className="live-header">
       <div className="live-bar">
         <a className="site-brand" href="#readers" aria-label="Lean 首頁" onClick={() => navigate(1)}>
           <Wordmark />

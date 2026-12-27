@@ -44,7 +44,7 @@
 .news-story:hover { background: color-mix(in srgb,var(--subtle) 50%,var(--surface)); }
 .news-byline { font-size: 13px; line-height: 1.35; min-height: 28px; }
 .news-byline strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.news-byline .media-mark { --mark-size: 19px; }
+.news-byline .media-mark { --mark-size: 24px; }
 .news-byline time, .news-source time, .news-events summary > span:last-child {
   font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted);
   font-size: 12px;

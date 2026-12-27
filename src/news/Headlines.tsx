@@ -92,7 +92,7 @@ function Story({article,compact,onMedia}: Props & {article:NewsArticle}) {
   }
   return <li className="news-story">
     <div className="news-byline">
-      {outlet && <MediaMark media={outlet}/>}
+      <MediaMark news media={outlet ?? {id:article.media, name:article.mediaTitle}}/>
       <strong>{outlet?.name ?? article.mediaTitle}</strong>
       <time dateTime={article.publishedAt}>{format(article.publishedAt)}</time>
       {!compact && <button type="button" onClick={copyLink} title="複製原文連結" aria-label={'複製原文連結，'+article.title}>

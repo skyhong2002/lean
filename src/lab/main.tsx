@@ -630,13 +630,6 @@ function Readers({ all, answers, save, focus, active }: Draft & { active: boolea
   const b = all.find(m=>m.id===second && m.id!==a)?.id ?? all.find(m=>m.id!==a)?.id ?? ''
   const [withdraw, choose] = useState('')
   const [withdrawNotice, confirmWithdrawal] = useState('')
-  const [smallScreen] = useState(() => matchMedia('(max-width: 640px)'))
-  const [mobile, setMobile] = useState(smallScreen.matches)
-  useEffect(() => {
-    const resize = () => setMobile(smallScreen.matches)
-    smallScreen.addEventListener('change', resize)
-    return () => smallScreen.removeEventListener('change', resize)
-  }, [smallScreen])
   const [editing, edit] = useState('')
   const pair = [a, b].map((id) => all.find((m) => m.id === id))
   useEffect(() => {
@@ -669,19 +662,17 @@ function Readers({ all, answers, save, focus, active }: Draft & { active: boolea
         />
       </div>
     )
-  // Keep keyboard navigation in the same order as the visible columns.
-  const masthead = live && !!all.length && <Masthead all={all} onPick={id => {
-    left(id)
-    right(id === b ? a : b)
-  }} />
   return (
     <>
       <h1 className="sr-only">讀者怎麼看這兩家媒體？</h1>
       <div className="reader-grid">
-        {!mobile && masthead}
+        {live && !!all.length && <Masthead all={all} onPick={id => {
+          left(id)
+          right(id === b ? a : b)
+        }} />}
         <div className="reader-center">
           <div className="reader-heading">
-            <h2>讀者觀察</h2>
+            <h2 id="reader-heading" tabIndex={-1}>讀者觀察</h2>
             <a href="#friends">邀朋友對照 →</a>
           </div>
           <div className="reader-state" role="status">
@@ -805,7 +796,6 @@ function Readers({ all, answers, save, focus, active }: Draft & { active: boolea
         {live && active && <aside className="reader-news" aria-label="最新報導">
           <Headlines compact onMore={() => {location.hash='#news'}} />
         </aside>}
-        {mobile && masthead}
       </div>
     </>
   )
@@ -1055,7 +1045,9 @@ function App() {
       {live ? <>
         <a className="live-skip" href="#content" onClick={event => {
           event.preventDefault()
-          document.getElementById('content')?.focus()
+          const heading = tab === 1 ? document.getElementById('reader-heading') : null
+          const target = heading ?? document.getElementById('content')
+          target?.focus()
         }}>跳至主要內容</a>
         <LiveHeader tab={tab} onHome={home} onSearch={query => {
           setLookup(prev=>({query,sequence:prev.sequence+1}))

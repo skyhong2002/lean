@@ -20,7 +20,7 @@ test('live comparisons, new invitations and evidence use the same ranked publish
   const {directory} = await import('../server/media')
   const {ALL_MEDIA} = await import('../src/catalog')
   const stamp = new Date().toISOString()
-  const media = ALL_MEDIA.map(({id,name,url})=>({media:id,title:name,icon:'',last24h:1,sourceKind:'publisher',
+  const media = ALL_MEDIA.map(({id,name,url})=>({media:id,title:name,icon:'https://tag.observe.tw/favicons/'+id+'.png?v=1234567890ab',last24h:1,sourceKind:'publisher',
     tagDomains:[new URL(url).hostname.replace(/^www\./,'')]}))
   const sites = ['tw.news.yahoo.com','setn.com','udn.com'].map((domain,i)=>({
     rank:i+1,domain,name:domain,taiwanVisits:10-i,taiwanBasis:'measured',
@@ -30,6 +30,7 @@ test('live comparisons, new invitations and evidence use the same ranked publish
   await page.route('**/live',r=>r.fulfill({path:'private/live/index.html',contentType:'text/html'}))
   await page.route('**/api/readers',r=>r.fulfill({contentType:'text/event-stream',body:'data: []\n\n'}))
   await page.route('**/api/media',r=>r.fulfill({json:{...data,validFor:240000}}))
+  await page.route('**/media/*.png*', r=>r.fulfill({path:'public/pwa/icon-192.png',contentType:'image/png'}))
   await page.route('**/api/news',r=>r.fulfill({json:{
     generatedAt:stamp, articlesAvailable:true, articlesValidFor:240000, eventsValidFor:0, events:[],
     articles:['setn','musou'].map(id=>({id, media:id, mediaTitle:id, title:id, publishedAt:stamp, url:'https://example.org/'+id})),
@@ -38,6 +39,8 @@ test('live comparisons, new invitations and evidence use the same ranked publish
   const rows = page.locator('.reader-ranking .rows button')
   await expect(rows).toHaveCount(3)
   await expect(rows.first()).toContainText('Yahoo')
+  await expect(page.locator('header .site-brand')).toBeInViewport()
+  await expect(page.locator('.reader-news .news-byline img')).toHaveCount(2)
   await page.locator('.outlet-cloud button').filter({hasText:'三立'}).click()
   await expect(page.getByLabel('媒體 1', {exact:true})).toHaveValue('setn')
   await expect(page.getByLabel('媒體 2', {exact:true})).toHaveValue('yahoo')
@@ -57,11 +60,16 @@ test('live comparisons, new invitations and evidence use the same ranked publish
   await page.locator('header nav').getByText('即時新聞').click()
   const annotate = page.locator('.news-columns').getByRole('button',{name:/標註媒體觀點/})
   await expect(annotate).toHaveCount(1)
+  const outside = page.locator('.news-columns .news-byline img[src="/media/musou.png"]')
+  await expect(outside).toHaveJSProperty('naturalWidth',192)
   await annotate.click()
   await expect(page.locator('.solo:visible .question h2')).toContainText('三立')
   await page.getByRole('button',{name:'只留在本頁'}).click()
 
   await page.setViewportSize({width:390,height:844})
+  const firstLogo = page.locator('.outlet-cloud button').first().locator('img')
+  await expect(firstLogo).toBeInViewport()
+  await expect(firstLogo).toHaveJSProperty('naturalWidth',192)
   await page.locator('.live-skip').focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')

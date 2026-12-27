@@ -13,10 +13,13 @@ const shortNames: Record<string, string> = {
 }
 
 /** Decorative only. The full accessible name always comes from the adjacent text. */
-export function MediaMark({ media }: { media: Media }) {
+export function MediaMark({ media, news = false }: { media: Pick<Media, 'id' | 'name' | 'version'>; news?: boolean }) {
   const [failed, setFailed] = useState<string>()
-  const src = __LEAN_ICONS__[media.id] ?? (media.version ? '/media/' + media.id + '.png?v=' + media.version : undefined)
-  const short = shortNames[media.id] ?? media.name.slice(0, 2)
+  const id = media.id
+  const local = Object.hasOwn(__LEAN_ICONS__, id) ? __LEAN_ICONS__[id] : undefined
+  const path = '/media/' + encodeURIComponent(id) + '.png'
+  const src = local ?? (media.version ? path + '?v=' + media.version : news ? path : undefined)
+  const short = Object.hasOwn(shortNames, id) ? shortNames[id] : media.name.slice(0, 2)
   return (
     <span className="media-mark" aria-hidden="true" data-short={short} data-wide={short.length > 2 || undefined}>
       {src && failed !== src &&
