@@ -54,6 +54,18 @@ it('compares only mutually answered rows, preserving each period over midnight',
     expect(compare(bad, ALL_MEDIA, {}, previous)).toBeNull()
 })
 
+it('accepts either complete midpoint label, without guessing or rewriting other lines', () => {
+  const card = scaleText([{ id: 'cna', name: '中央社', point: 2 }], period)
+  const expected = compare(card, ALL_MEDIA, { cna: 2 }, today)
+  expect(expected?.matches[0].distance).toBe(0)
+  const other = card.replace('　兩邊相近', '　多元・兩邊相近')
+  expect(other).not.toBe(card)
+  expect(compare(other, ALL_MEDIA, { cna: 2 }, today)).toEqual(expected)
+  expect(compare(other.replace('多元・', '其他・'), ALL_MEDIA, { cna: 2 }, today)).toBeNull()
+  expect(compare(other.replace('個人觀察', '多元・兩邊相近'), ALL_MEDIA, {}, today)).toBeNull()
+  expect(compare(other.replace('中央社', '中央社　兩邊相近'), ALL_MEDIA, {}, today)).toBeNull()
+})
+
 const sample = { id: 'pts', point: 0, period: prior, consent: true, receipt: 'a'.repeat(64) }
 it('isolates scale, period and receipt and refuses a stale submit without blocking withdrawal', () => {
   const store = duoStore(2)

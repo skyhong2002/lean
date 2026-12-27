@@ -238,7 +238,7 @@ function Play({ hash }: { hash: string }) {
           {tab === 'wall' ? <ScaleBoard {...props} /> : <SlideCard {...props} />}
           <p className="pl-muted pl-caption">
             {pair
-              ? '各自填完再交換。連結不會帶走答案。'
+              ? '作答後自動換下一家。不想選就按「略過」。'
               : editLive
                 ? '選完回到分布，勾選同意才會送出。'
                 : '挑幾家做成圖卡，讓朋友猜哪兩家最接近。'}
@@ -290,7 +290,7 @@ function Play({ hash }: { hash: string }) {
             <>
               {pair && !complete ? (
                 <>
-                  <p>先各自填完名單，不熟的可略過。之後再挑選想交給朋友的回答。</p>
+                  <p>先各自填完名單，不熟的可略過。再選想分享的回答，交換文字卡來比對。</p>
                   <button className="pl-btn wide" onClick={close}>
                     繼續填寫
                   </button>

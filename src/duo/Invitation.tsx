@@ -35,7 +35,7 @@ export default function Invitation({
   return (
     <>
       <h2>想跟誰聊哪幾家？</h2>
-      <p>先把空白名單交給對方。連結只帶媒體代碼，彼此看不到對方的作答。私人試玩限有權限的裝置。</p>
+      <p>連結只含媒體名單，限有權限的裝置開啟。兩人各自填完，再交換文字卡比對。</p>
       <input
         type="search"
         aria-label="搜尋名單"

@@ -58,6 +58,38 @@ function Compare({ ratings, period, media }: Pick<Props, 'ratings' | 'period' | 
   )
 }
 
+function CopyAnswer({ text, count }: { text: string; count: number }) {
+  const [notice, report] = useState<{ request: number; message: string }>()
+  const latest = useRef(0)
+  const feedback = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (notice) feedback.current?.scrollIntoView({ block: 'nearest' })
+  }, [notice])
+  async function copy() {
+    const request = ++latest.current
+    const done = (message: string) => {
+      if (request === latest.current) report({ request, message })
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      done('已複製文字卡，可以和朋友交換。')
+    } catch {
+      done('請長按文字卡，選取全部後複製。')
+    }
+  }
+  return (
+    <>
+      <button className="pl-link" onClick={copy}>
+        <Copy size={16} />
+        複製這 {count} 家的答案
+      </button>
+      <div role="status" ref={feedback}>
+        {notice?.message}
+      </div>
+    </>
+  )
+}
+
 type Props = {
   ratings: Ratings
   period: string
@@ -96,14 +128,6 @@ export default function ScaleShare({ ratings, period, media, ready, selection, r
     show(false)
     report('')
   }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text)
-      report('已複製文字卡，可以和朋友交換。')
-    } catch {
-      report('請長按文字卡，選取全部後複製。')
-    }
-  }
   function download() {
     try {
       const a = document.createElement('a')
@@ -131,8 +155,38 @@ export default function ScaleShare({ ratings, period, media, ready, selection, r
       }
     })
   }
+  const textCard = (
+    <>
+      <button
+        className={ready ? 'pl-btn pl-main wide' : 'pl-link'}
+        aria-expanded={manual}
+        onClick={() => show(!manual)}
+      >
+        {manual ? '收起' : '預覽並複製'}文字卡（{rows.length} 家）
+      </button>
+      {manual && (
+        <>
+          <textarea
+            aria-label="你的量尺文字卡"
+            readOnly
+            rows={6}
+            value={text}
+            onFocus={(e) => e.target.select()}
+          />
+          <CopyAnswer key={text} text={text} count={rows.length} />
+        </>
+      )}
+    </>
+  )
   return (
     <section className="sp-sheet">
+      {ready && answered.length > 0 && (
+        <p className="prompt">
+          <strong>交換文字卡就能比對</strong>
+          <br />
+          各自勾選想聊的媒體，互傳文字卡，再貼到下方。圖片只供分享。
+        </p>
+      )}
       {ready && answered.length > 0 && <Compare media={media} ratings={ratings} period={period} />}
       {answered.length > 0 && (
         <details open className="pl-detail">
@@ -168,6 +222,7 @@ export default function ScaleShare({ ratings, period, media, ready, selection, r
           <p className="pl-muted">
             圖片與文字卡都只含勾選的媒體和你的觀察。未填、略過與朋友的答案不會放進去。
           </p>
+          {ready && textCard}
           {error && <p>這台裝置無法繪製圖片，請改用文字卡。</p>}
           <div className="sp-preview" hidden={error}>
             <canvas key={text} className="pl-canvas" role="img" aria-label={text} ref={canvas} />
@@ -180,39 +235,18 @@ export default function ScaleShare({ ratings, period, media, ready, selection, r
                   <Download size={17} />
                   下載圖片
                 </button>
-                <button className="pl-btn pl-main" onClick={share}>
+                <button className={ready ? 'pl-btn' : 'pl-btn pl-main'} onClick={share}>
                   <Share2 size={17} />
                   分享圖片
                 </button>
               </div>
             </>
           )}
-          <button className="pl-link" aria-expanded={manual} onClick={() => show(!manual)}>
-            {manual ? '收起' : '預覽並複製'}文字卡（{rows.length} 家）
-          </button>
-          {manual && (
-            <>
-              <textarea
-                aria-label="你的量尺文字卡"
-                readOnly
-                rows={6}
-                value={text}
-                onFocus={(e) => e.target.select()}
-              />
-              <button className="pl-link" onClick={copy}>
-                <Copy size={16} />
-                複製這 {rows.length} 家的答案
-              </button>
-            </>
-          )}
+          {!ready && textCard}
           <div role="status">{status}</div>
         </>
       ) : (
-        <p>
-          {answered.length
-            ? '只勾選想交給朋友的媒體，再預覽圖卡或文字卡。'
-            : '填一家就能做圖卡，不用全部填完。'}
-        </p>
+        <p>{answered.length ? '勾選至少一家，就能預覽要分享的內容。' : '填一家就能做圖卡，不用全部填完。'}</p>
       )}
 
       <button className="pl-link" onClick={close}>

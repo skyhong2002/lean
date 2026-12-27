@@ -18,7 +18,8 @@ export function scaleText(rows: ScaleEntry[], period: string) {
 // Compare only the visible, same-period text. No opaque metadata or external links.
 export function parseScaleCard(input: string, period: string, outlets: readonly { name: string; id: string }[]) {
   if (input.length > 8000) return null
-  const plain = input.replaceAll('\r\n', '\n').trim()
+  // Earlier cards and the newer spectrum use different captions for the same middle tick.
+  const plain = input.replaceAll('\r\n', '\n').trim().replace(/　多元・兩邊相近$/gm, '　兩邊相近')
   const lines = plain.split('\n').slice(2, -2)
   if (!lines.length || lines.length > outlets.length) return null
   const rows: ScaleEntry[] = []

@@ -172,7 +172,11 @@ export function Live({ item, period, answer, edit, pick }: Props) {
       {expired && (
         <p role="alert">台北已跨日。這裡保留原期草稿，仍能撤回。請先儲存圖卡，再重整開始今天的觀察。</p>
       )}
-      <p className="pl-muted">{period} · 每家單選，僅代表自願參與者。</p>
+      <p className="pl-muted">
+        {period} · 自願回覆，份數不等於人數。
+        <br />
+        同一瀏覽器對這家媒體只計最新一份。
+      </p>
       {reports &&
         labels.map((label, i) => (
           <div key={label} className="bar" data-own={answer === i}>
@@ -193,7 +197,7 @@ export function Live({ item, period, answer, edit, pick }: Props) {
         送出這一家的刻度、代碼、期間和隨機憑證。第一份立即顯示，小樣本可能透露你的回答。只留在試玩服務記憶體，最長
         28 天，重啟即清空。
       </p>
-      <p>再次送出會取代同一瀏覽器上次的回答，包含前一期。清除瀏覽器資料後無法撤回。</p>
+      <p>更新會取代上次的回答，包含前一期。清除瀏覽器資料後無法撤回。</p>
       {typeof answer === 'number' && (
         <label className="check">
           <input

@@ -138,8 +138,49 @@ try {
   assert.equal(await partial.locator('.sb-row[data-position]').count(), 0)
   await partial.context().close()
   console.log('One tap on a partially visible row only edits that row, one undo clears it')
+  const small = await open(320, '#pair/' + ALL_MEDIA.slice(0, 8).map((m) => m.id).join(','))
+  await small.setViewportSize({ width: 320, height: 568 })
+  for (let i = 0; i < 8; i++) await small.getByRole('radio').nth(i % 5).tap()
+  await button(small, '全選已填').tap()
+  await button(small, '預覽並複製文字卡（8 家）').tap()
+  for (const denied of [true, false]) {
+    await small.evaluate((denied) => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          async writeText() {
+            if (denied) throw new DOMException('Denied', 'NotAllowedError')
+          },
+        },
+      })
+    }, denied)
+    await button(small, '複製這 8 家的答案').tap()
+    const notice = small.getByText(
+      denied ? '請長按文字卡，選取全部後複製。' : '已複製文字卡，可以和朋友交換。',
+      { exact: true },
+    )
+    await notice.waitFor()
+    assert.ok(
+      await notice.evaluate(async (el) => {
+        return new Promise<boolean>((resolve) => {
+          const observer = new IntersectionObserver(([entry]) => {
+            observer.disconnect()
+            resolve(entry.intersectionRatio > 0.99)
+          })
+          observer.observe(el)
+        })
+      }),
+      'Copy feedback must be fully visible without scrolling past the poster',
+    )
+  }
+  await small.context().close()
+  console.log('320×568 clipboard refusal and success visible in the share dialog')
   const a = await open(390)
   await audit(a)
+  await a.getByText('滑卡放手或點刻度，就記下答案').waitFor()
+  await button(a, '略過').tap()
+  await button(a, '已填 0 / 3').waitFor()
+  await button(a, '復原').tap()
   await button(a, '傳空白邀請').tap()
   const link = await a.getByLabel('空白名單連結').inputValue()
   assert.equal(link, url + '#pair/cna,pts,udn')
@@ -157,9 +198,13 @@ try {
   assert.equal(await a.getByLabel('朋友的量尺文字卡').count(), 0)
   await button(a, '關閉').tap()
   for (const point of [4, 3, 0]) await a.getByRole('radio').nth(point).tap()
+  await a.getByText('交換文字卡就能比對', { exact: true }).waitFor()
   assert.equal(await a.locator('canvas').count(), 0)
   await a.locator('.sp-select button').first().tap()
-  await button(a, '預覽並複製文字卡（1 家）').tap()
+  const copyCard = button(a, '預覽並複製文字卡（1 家）')
+  const picture = button(a, '分享圖片')
+  assert.ok((await copyCard.boundingBox())!.y < (await picture.boundingBox())!.y)
+  await copyCard.tap()
   const card = await a.getByLabel('你的量尺文字卡').inputValue()
   assert.ok(card.includes('中央社') && !card.includes('公視') && !card.includes('聯合'))
   for (const point of [0, 3, 4]) await b.getByRole('radio').nth(point).tap()
@@ -187,6 +232,7 @@ try {
   await a.getByRole('checkbox').check()
   await button(a, '送出一份').tap()
   await b.getByText('這一期有 1 份觀察').waitFor()
+  await b.getByText('份數不等於人數', { exact: false }).waitFor()
   await button(sibling, '撤回這家').waitFor()
   assert.equal(await button(b, '撤回這家').count(), 0)
   assert.equal(await sibling.getByRole('checkbox').isChecked(), false)

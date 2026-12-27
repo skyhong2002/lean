@@ -153,7 +153,7 @@ function Card({
           {selected === undefined
             ? answer === 'skip'
               ? '已略過，可重新選擇'
-              : '左右滑，放手就換下一家'
+              : '滑卡放手或點刻度，就記下答案'
             : labels[selected]}
         </b>
         <span>偏綠</span>
