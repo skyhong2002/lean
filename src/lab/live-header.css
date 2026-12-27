@@ -1,0 +1,123 @@
+html:has(.live-header) { --header-height: 59px; }
+.live-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(8px);
+  font-size: 14px;
+  line-height: 20px;
+}
+.live-bar {
+  display: flex;
+  align-items: center;
+  max-width: var(--page);
+  min-height: calc(var(--header-height) - 1px);
+  gap: 12px;
+  margin: auto;
+  padding: 8px var(--gutter);
+}
+.live-header :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.live-header :is(a, button):hover { background: var(--subtle); color: var(--ink); }
+.live-header .site-brand { margin-left: -8px; color: var(--ink); }
+.live-header .site-brand .wordmark { width: 72px; height: 24px; }
+.live-header .site-brand:active { transform: scale(.95); }
+.live-header .live-menu > button, .live-header .live-search > button,
+.live-header nav span { display: none; }
+.live-header nav, .live-header nav > div, .live-header nav > div > div,
+.live-search, .live-search form, .live-actions { display: flex; align-items: center; gap: 4px; }
+.live-header nav > div + div { padding-left: 4px; border-left: 1px solid var(--line-soft); }
+.live-header nav > div > div { flex-wrap: wrap; }
+.live-header nav a[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+.live-search { min-width: 0; width: 176px; margin-left: auto; }
+.live-search form {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.live-search form:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.live-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0 8px 12px;
+  border: none;
+  outline: none;
+  color: var(--ink);
+  background: transparent;
+}
+.live-search input::placeholder { color: var(--muted); }
+.live-header .live-search form button { width: 40px; }
+.live-actions { flex: none; }
+@media (min-width: 1024px) {
+  /* Keep a keyboard target for the footer’s back-to-top action. */
+  body:has(#lean-masthead) .live-header[data-at-top] .site-brand:not(:focus-visible) {
+    width: 0;
+    padding-inline: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (min-width: 1280px) {
+  .live-header nav a { padding-inline: 12px; }
+}
+@media (max-width: 1023px) {
+  html:has(.live-header) { --header-height: 61px; }
+  .live-bar { gap: 8px; }
+  .live-menu { order: 3; }
+  .live-header .live-menu > button { display: flex; width: 40px; }
+  .live-header .live-search > button { display: flex; width: 32px; padding: 0; }
+  .live-header [aria-expanded="false"] + :is(nav, form) { display: none; }
+  .live-header nav {
+    position: absolute;
+    inset: 100% 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px;
+    max-height: calc(100dvh - var(--header-height));
+    overflow-y: auto;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line-soft);
+    box-shadow: 0 10px 15px -3px #0002;
+  }
+  .live-header nav > div { align-items: flex-start; gap: 8px; }
+  .live-header nav > div + div { padding-left: 0; border-left: 0; }
+  .live-header nav span { display: block; flex: 0 0 48px; padding-top: 10px; font-size: 12px; color: var(--muted); }
+  .live-header nav a { padding-inline: 12px; }
+  .live-search { width: auto; }
+  .live-search:has([aria-expanded="true"]) { flex: 1; }
+  .live-header:has(.live-search [aria-expanded="true"]) .site-brand { display: none; }
+  .live-search input { font-size: 16px; }
+}
+@media (max-width: 1023px), (pointer: coarse) {
+  .live-header button, .live-header nav a, .live-search input { min-height: 44px; min-width: 44px; }
+}
+@media (max-width: 639px) {
+  .live-header:has(.live-search [aria-expanded="true"]) :is(.live-menu, .live-actions) { display: none; }
+}
+@media (forced-colors: active) {
+  .live-header nav a[aria-current] { text-decoration: underline; }
+  .live-search form:focus-within { outline: 2px solid Highlight; }
+}

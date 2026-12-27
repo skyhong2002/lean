@@ -1,8 +1,8 @@
 /* Lean 共用基礎。元素規則都包在 :where()，任何頁面的 class 都能直接蓋過。 */
 :root {
-  --ink: #171717;
+  --ink: #18181b;
   --muted: #52525b;
-  --paper: #ffffff;
+  --paper: #fafafa;
   --surface: #ffffff;
   --subtle: #f4f4f5;
   --line: #d4d4d8;
@@ -26,7 +26,7 @@
 
   --radius: 8px;
   --radius-lg: 12px;
-  --page: 1280px;
+  --page: 1408px;
   --gutter: 16px;
   --header-height: 57px;
   --font: "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif;
@@ -34,9 +34,9 @@
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --ink: #ededed;
+  --ink: #f4f4f5;
   --muted: #a1a1aa;
-  --paper: #0a0a0a;
+  --paper: #09090b;
   --surface: #18181b;
   --subtle: #27272a;
   --line: #3f3f46;

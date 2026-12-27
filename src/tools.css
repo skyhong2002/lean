@@ -1,0 +1,76 @@
+/* 帳號與舊版工具使用與即時版相同的分組導覽。離線與研究版保留常駐選單。 */
+.site-header {
+  position: sticky;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  font-size: 14px;
+  line-height: 20px;
+}
+.site-header .site-brand .wordmark { width: 72px; height: 24px; }
+.site-header .site-nav button { font-weight: 400; }
+.site-header .site-nav button[aria-current] { font-weight: 600; box-shadow: none; }
+.site-header .site-help[data-current] a { font-weight: 600; }
+.tool-menu, .tool-group, .tool-group > div { display: contents; }
+.tool-group > span, .site-header .tool-menu-toggle { display: none; }
+@media (min-width: 1024px) {
+  :root { --header-height: 59px; }
+  .tool-group, .tool-group > div { display: flex; align-items: center; gap: 4px; }
+  .tool-group + .tool-group { padding-left: 4px; border-left: 1px solid var(--line-soft); }
+  .site-header .site-nav button, .site-help a { padding-inline: 8px; }
+}
+@media (min-width: 1280px) {
+  .site-header .site-nav button, .site-help a { padding-inline: 12px; }
+}
+@media (max-width: 1023px) {
+  html:has(.site-header[data-previous]) { --header-height: 61px; }
+  .site-header[data-previous] .site-header-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding-block: 8px;
+    min-height: calc(var(--header-height) - 1px);
+  }
+  [data-previous] .tool-menu { display: block; order: 3; }
+  [data-previous] .tool-menu-toggle[aria-expanded="false"] + .site-nav { display: none; }
+  .site-header[data-previous] .tool-menu-toggle { display: flex; }
+  .site-header[data-previous] :is(.tool-menu-toggle, .site-login, .site-theme) { min-height: 44px; width: 44px; }
+  .site-header[data-previous] .site-nav {
+    position: absolute;
+    inset: 100% 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin: 0;
+    padding: 12px;
+    max-height: calc(100dvh - var(--header-height));
+    overflow-y: auto;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line-soft);
+    box-shadow: 0 10px 15px -3px #0002;
+  }
+  [data-previous] .tool-group { display: flex; align-items: flex-start; gap: 8px; }
+  [data-previous] .tool-group > span {
+    display: block;
+    flex: 0 0 48px;
+    padding-top: 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  [data-previous] .tool-group > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .site-header[data-previous] .site-nav :is(button, a) {
+    flex: none;
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+}
+@media (forced-colors: active) {
+  .site-header .site-nav button[aria-current], .site-help[data-current] a { text-decoration: underline; }
+}
+
+.page-content { font-size: 14px; }
+.page-content .btn { font-size: 14px; }
+.account-field :is(input, select) { font-size: 16px; }
+.ballot-heading::before { background: var(--ink); }
+.ballot-head h1 { font-size: 24px; }
+.ballot-question h2 { font-size: 18px; }
+.pub-title h2, .community-panel h2 { font-size: 16px; font-weight: 600; }

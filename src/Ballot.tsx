@@ -1,6 +1,6 @@
 import { SourceLinks } from './insights/SourceLinks'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChartNoAxesColumn, LayoutDashboard, ListChecks, Newspaper, ChartBar, Users, ArrowRight, Check, CircleHelp, FlaskConical, History, Settings, LogOut, ExternalLink, LockKeyhole, Minus, Moon, RotateCcw, SkipForward, Sun } from 'lucide-react'
+import { Menu, X, Users, ArrowRight, Check, FlaskConical, History, Settings, LogOut, ExternalLink, LockKeyhole, Minus, Moon, RotateCcw, SkipForward, Sun } from 'lucide-react'
 import { OPTIONS, QUESTION, type Answers, type Choice, type Media } from './model'
 import { Radio, Wordmark } from './art/Art'
 import { filterMedia } from './expressions/useMediaList'
@@ -54,11 +54,10 @@ type HeaderProps = {
   total: number
 }
 
-function AccountMenu({ user, onAccount, onSignOut, answered }: HeaderProps) {
+function useDropdown() {
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  const [error, setError] = useState('')
   useEffect(() => {
     if (!open) return
     function close(e: Event) {
@@ -77,6 +76,12 @@ function AccountMenu({ user, onAccount, onSignOut, answered }: HeaderProps) {
       document.removeEventListener('focusin',close)
     }
   },[open])
+  return { box, trigger, open, setOpen }
+}
+
+function AccountMenu({ user, onAccount, onSignOut, answered }: HeaderProps) {
+  const { box, trigger, open, setOpen } = useDropdown()
+  const [error, setError] = useState('')
   if (!user) return <button type="button" className="site-login" onClick={() => onAccount('login')}>登入</button>
   function visit(to: 'settings' | 'history') { setOpen(false); onAccount(to) }
   async function logout() {
@@ -100,39 +105,71 @@ function AccountMenu({ user, onAccount, onSignOut, answered }: HeaderProps) {
 export function Header(props: HeaderProps) {
   const { guide, onHome, onResults, onStudy, answered, total, online, user } = props
   const page = guide.visible ? null : props.page
+  const previous = import.meta.env.BASE_URL === '/previous/'
+  const { box, trigger, open, setOpen } = useDropdown()
+  useEffect(() => {
+    if (!open) return
+    const desktop = matchMedia('(min-width: 1024px)')
+    const close = () => setOpen(false)
+    desktop.addEventListener('change', close)
+    window.addEventListener('popstate', close)
+    return () => {
+      desktop.removeEventListener('change', close)
+      window.removeEventListener('popstate', close)
+    }
+  }, [open])
   return (
-    <header className="site-header">
+    <header className="site-header" data-previous={previous || undefined}>
       <div className="site-header-row">
         <button type="button" className="site-brand" onClick={onHome} aria-label="Lean，回到首頁">
           <Wordmark />
         </button>
-        <nav className="site-nav" aria-label="主選單">
-          <button type="button" onClick={onHome} aria-current={page==='home'?'page':undefined}>
-            <LayoutDashboard size={16}/>即時看板
-          </button>
-          <button type="button" onClick={()=>props.onExplore('contribute')} aria-current={page === 'contribute' ? 'page' : page === 'ballot' ? 'true' : undefined}>
-            <ListChecks size={16}/>貢獻
-          </button>
-          {location.protocol!=='file:' && <button type="button" onClick={()=>props.onExplore('public')} aria-current={page==='public'?'page':undefined}><Users size={16}/>群體分布</button>}
-          {location.protocol!=='file:' && <button type="button" onClick={()=>props.onExplore('topics')} aria-current={page==='topics'?'page':undefined}><Newspaper size={16}/>新聞與議題</button>}
-          <button type="button" onClick={()=>props.onExplore('insights')} aria-current={page==='insights'?'page':undefined}><ChartBar size={16}/>媒體規模</button>
-          <button type="button" onClick={()=>props.onExplore('studio')} aria-current={page==='studio'?'page':undefined}><ChartNoAxesColumn size={16}/>偏好清單</button>
-          <button
-            type="button"
-            onClick={onResults}
-            aria-current={page === 'results' ? 'page' : page === 'share' ? 'true' : undefined}
-          >
-            總覽與提交
-            {page !== 'home' && total > 0 && <><span className="site-count" aria-hidden="true">{answered}/{total}</span>
-            <span className="sr-only">，已處理 {answered} 家，共 {total} 家</span></>}
-          </button>
-          {import.meta.env.MODE === 'research' && <button type="button" onClick={onStudy} className="site-study" aria-label="試用研究" aria-current={page === 'study' ? 'page' : undefined}>
-            <FlaskConical size={17} aria-hidden="true" /><span>試用研究</span>
+        <div className="tool-menu" ref={box}>
+          {previous && <button type="button" className="tool-menu-toggle" ref={trigger}
+            aria-controls="tool-navigation" aria-expanded={open} onClick={() => setOpen(!open)}
+            aria-label={open ? '關閉導覽選單' : '開啟導覽選單'}>
+            {open ? <X size={22}/> : <Menu size={22}/>}
           </button>}
-          <span className="site-help" data-current={guide.visible || undefined}>
-            <GuideLink guide={guide}><CircleHelp size={17} aria-hidden="true"/><span>說明</span></GuideLink>
-          </span>
-        </nav>
+          <nav id="tool-navigation" className="site-nav" aria-label="主選單" onClick={() => setOpen(false)}>
+            <div className="tool-group"><span>看板</span>
+              <div>
+                <button type="button" onClick={onHome} aria-current={page==='home'?'page':undefined}>
+                  即時看板
+                </button>
+                <button type="button" onClick={()=>props.onExplore('contribute')} aria-current={page === 'contribute' ? 'page' : page === 'ballot' ? 'true' : undefined}>
+                  貢獻
+                </button>
+                {location.protocol!=='file:' && <button type="button" onClick={()=>props.onExplore('public')} aria-current={page==='public'?'page':undefined}>群體分布</button>}
+              </div>
+            </div>
+            <div className="tool-group"><span>工具</span>
+              <div>
+                {location.protocol!=='file:' && <button type="button" onClick={()=>props.onExplore('topics')} aria-current={page==='topics'?'page':undefined}>新聞與議題</button>}
+                <button type="button" onClick={()=>props.onExplore('insights')} aria-current={page==='insights'?'page':undefined}>媒體規模</button>
+                <button type="button" onClick={()=>props.onExplore('studio')} aria-current={page==='studio'?'page':undefined}>偏好清單</button>
+              </div>
+            </div>
+            <div className="tool-group"><span>作答</span>
+              <div>
+                <button
+                  type="button"
+                  onClick={onResults}
+                  aria-current={page === 'results' ? 'page' : page === 'share' ? 'true' : undefined}
+                >
+                  總覽與提交
+                  {page !== 'home' && total > 0 && <><span className="site-count" aria-hidden="true">{answered}/{total}</span>
+                  <span className="sr-only">，已處理 {answered} 家，共 {total} 家</span></>}
+                </button>
+                {import.meta.env.MODE === 'research' && <button type="button" onClick={onStudy} className="site-study" aria-label="試用研究" aria-current={page === 'study' ? 'page' : undefined}>
+                  <FlaskConical size={17} aria-hidden="true" /><span>試用研究</span>
+                </button>}
+                <span className="site-help" data-current={guide.visible || undefined}>
+                  <GuideLink guide={guide}><span>說明</span></GuideLink>
+                </span>
+              </div>
+            </div>
+          </nav>
+        </div>
         <ThemeToggle key={user?.id + ':' + user?.theme} theme={user?.theme ?? 'system'} />
         {online && <AccountMenu key={String(page) + user?.id} {...props} />}
       </div>

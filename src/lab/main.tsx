@@ -1,10 +1,15 @@
+import '../base.css'
+import { LiveHeader } from './LiveHeader'
+import { LiveFooter, LiveGuide } from './LiveFooter'
+import { EventStrip, Headlines, NewsProvider } from '../news/Headlines'
+import { Masthead, OutletRanking } from './ReaderDashboard'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { ArrowRight, Check, Copy, Download, Search } from 'lucide-react'
 import { Wordmark } from '../art/Art'
 import { MediaMark } from '../art/MediaMark'
 import { ALL_MEDIA } from '../catalog'
-import { Directory, useDirectory, useMedia } from '../live'
+import { Directory, useDirectory } from '../live'
 import { Traffic } from '../insights/Traffic'
 import { SourceLinks } from '../insights/SourceLinks'
 import '../insights/insights.css'
@@ -24,12 +29,13 @@ import { cardText, drawCard } from '../card'
 import { classify, recoverCard, type Outlet } from './model'
 import { previousPath } from './links'
 import './style.css'
+import './dashboard.css'
 
 const live = import.meta.env.MODE === 'live'
 
 const tabs = ['朋友對照', '讀者觀察', '媒體地圖']
 const paths = ['#friends', '#readers', '#map', '#sources']
-if (live) tabs.push('來源對照')
+if (live) tabs.push('來源對照', '說明', '即時新聞')
 const fmt = (v: number | null) =>
   v === null ? '未提供' : v === 0 ? '這段時間未收錄' : v.toLocaleString('zh-TW') + ' 篇'
 const labels = (a: Answers[string]) => (a?.includes('skip') ? '略過' : answerLabels(a).join('、') || '—')
@@ -614,7 +620,7 @@ function Friends({
   )
 }
 
-function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: { id: string; annotate?: boolean } }) {
+function Readers({ all, answers, save, focus, active }: Draft & { active: boolean; all: Outlet[]; focus: { id: string; annotate?: boolean } }) {
   const pub = useReaders()
   const [notice, notify] = useState('')
   const [sent, record] = useState<Answers>({})
@@ -622,21 +628,15 @@ function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: 
   const [second, right] = useState(live ? '' : 'tvbs')
   const a = all.find(m=>m.id===first)?.id ?? all.find(m=>m.id!==second)?.id ?? ''
   const b = all.find(m=>m.id===second && m.id!==a)?.id ?? all.find(m=>m.id!==a)?.id ?? ''
-  const ranking = useMedia().data?.ranking
   const [withdraw, choose] = useState('')
   const [editing, edit] = useState('')
-  const [filter, search] = useState('')
   const pair = [a, b].map((id) => all.find((m) => m.id === id))
   useEffect(() => {
-    if (!focus.id) return
+    if (!focus.id) return edit('')
     left(focus.id)
     right(focus.id === b ? a : b)
     edit(focus.annotate ? focus.id : '')
-    search('')
   }, [focus])
-  const matches = all.filter((m) =>
-    [m.name, ...m.aliases].some((s) => s.toLowerCase().includes(filter.trim().toLowerCase())),
-  )
   const item = all.find((m) => m.id === editing)
   if (item)
     return (
@@ -662,148 +662,135 @@ function Readers({ all, answers, save, focus }: Draft & { all: Outlet[]; focus: 
     )
   return (
     <>
-      <h1>讀者怎麼看這兩家媒體？</h1>
-      <p role="status">
-        {notice && <strong>{notice}　</strong>}
-        {pub.state}。斜線代表暫無資料。
-        {Object.keys(answers).length > 0 && '「我」是本頁選項，只有送出才列入統計。'}
-      </p>
-      {live && <details className="evidence">
-        <summary>撤回先前的觀察</summary>
-        <label>查詢本瀏覽器曾送出的媒體（含榜外）
-          <select value={withdraw} onChange={e=>choose(e.target.value)}>
-            <option value="">請選擇媒體</option>
-            {ALL_MEDIA.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        </label>
-        {withdraw && <Submit key={withdraw} id={withdraw} withdrawOnly back={(msg,removed)=>{
-          choose('')
-          notify(msg)
-          if (removed) record(prev=>setAnswer(prev,withdraw,[]))
+      <h1 className="sr-only">讀者怎麼看這兩家媒體？</h1>
+      <div className="reader-grid">
+        {live && !!all.length && <Masthead all={all} onPick={id => {
+          left(id)
+          right(id === b ? a : b)
         }} />}
-      </details>}
-      {!!all.length && <>
-      {live && ranking && <p className="selection-note">
-        <a href="#sources">網站雷達 {ranking.month.slice(0,4)} 年 {Number(ranking.month.slice(4))} 月新聞前 30 名 · 比對文章與頻道 ↗</a>
-      </p>}
-      <section className="board compare" aria-label="讀者即時觀察">
-        <div className="duo">
-          {pair.map((m, i) => {
-            const report = pub.reports.find((r) => r.id === m?.id)
-            return (
-              <div className="side" key={i}>
-                <div className="identity">
-                  {m && <MediaMark media={m} />}
-                  <select
-                    aria-label={'媒體 ' + (i + 1)}
-                    value={m?.id ?? ''}
-                    onChange={(e) => {
-                      left(i ? a : e.target.value)
-                      right(i ? e.target.value : b)
-                    }}
-                  >
-                    {!m && <option value="">請選擇媒體</option>}
-                    {all
-                      .filter((t) => t.id !== pair[1 - i]?.id)
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                {m && (
-                  <>
-                    <p>
-                      24h 收錄 {fmt(m.count)}
-                      <br />
-                      {report ? report.total + ' 份回覆' : '尚無統計'}
-                      {answers[m.id] && <b> · {answers[m.id] === sent[m.id] ? '本頁已送出' : '草稿'}</b>}
-                    </p>
-                    <button
-                      className="primary"
-                      aria-label={
-                        (answers[m.id]
-                          ? answers[m.id] === sent[m.id]
-                            ? '修改我的觀察'
-                            : '檢查並送出'
-                          : '加上我的觀察') +
-                        '，' +
-                        m.name
-                      }
-                      onClick={() => {
-                        edit(m.id)
-                        window.scrollTo(0, 0)
-                      }}
-                    >
-                      {answers[m.id]
-                        ? answers[m.id] === sent[m.id]
-                          ? '修改我的觀察'
-                          : '檢查並送出'
-                        : '加上我的觀察'}
-                      <ArrowRight />
-                    </button>
-                  </>
-                )}
-              </div>
-            )
-          })}
-        </div>
-        {OPTIONS.map(({ id, label }) => (
-          <div key={id} className="metric">
-            <strong>{label}</strong>
-            {pair.map((m, i) => {
-              const report = pub.reports.find((r) => r.id === m?.id && r.total > 0)
-              const mine = m && answers[m.id]?.includes(id)
-              const value = report ? ((report.counts[id] * 100) / report.total).toFixed(1) + '%' : ''
-              return (
-                <div className="bar" key={i}>
-                  <span className="sr">{m?.name}</span>
-                  <div className={report ? '' : 'missing'}>
-                    <div style={{ width: value || 0 }} />
-                  </div>
-                  <span>
-                    {mine && <b>我 </b>}
-                    {value || '—'}
-                  </span>
-                </div>
-              )
-            })}
+        <div className="reader-center">
+          <div className="reader-heading">
+            <h2>讀者觀察</h2>
+            <a href="#friends">邀朋友對照 →</a>
           </div>
-        ))}
-      </section>
-      <p>
-        近 28 天每個瀏覽器每家只計最後一份。各項占該媒體自願回覆的比例，分母含略過。可複選，合計可能超過
-        100%。結果不代表全民意見。
-      </p>
-      <div className="finder">
-        <Search />
-        <input
-          aria-label="搜尋媒體"
-          placeholder="搜尋媒體，替換第二家"
-          value={filter}
-          onChange={(e) => search(e.target.value)}
-        />
+          <div className="reader-state" role="status">
+            {notice && <strong>{notice}　</strong>}
+            {pub.state}。斜線代表暫無資料。
+            {Object.keys(answers).length > 0 && '「我」是本頁選項，只有送出才列入統計。'}
+          </div>
+          {!!all.length && <>
+            <section className="board compare" id="reader-pair" tabIndex={-1} aria-label="讀者即時觀察">
+              <div className="duo">
+                {pair.map((m, i) => {
+                  const report = pub.reports.find((r) => r.id === m?.id)
+                  return (
+                    <div className="side" key={i}>
+                      <div className="identity">
+                        {m && <MediaMark media={m} />}
+                        <select
+                          aria-label={'媒體 ' + (i + 1)}
+                          value={m?.id ?? ''}
+                          onChange={(e) => {
+                            left(i ? a : e.target.value)
+                            right(i ? e.target.value : b)
+                          }}
+                        >
+                          {!m && <option value="">請選擇媒體</option>}
+                          {all
+                            .filter((t) => t.id !== pair[1 - i]?.id)
+                            .map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                      {m && (
+                        <>
+                          <p>
+                            24h 收錄 {fmt(m.count)}
+                            <br />
+                            {report ? report.total + ' 份回覆' : '尚無統計'}
+                            {answers[m.id] && <b> · {answers[m.id] === sent[m.id] ? '本頁已送出' : '草稿'}</b>}
+                          </p>
+                          <button
+                            className="primary"
+                            aria-label={
+                              (answers[m.id]
+                                ? answers[m.id] === sent[m.id]
+                                  ? '修改我的觀察'
+                                  : '檢查並送出'
+                                : '加上我的觀察') +
+                              '，' +
+                              m.name
+                            }
+                            onClick={() => {
+                              edit(m.id)
+                              window.scrollTo(0, 0)
+                            }}
+                          >
+                            {answers[m.id]
+                              ? answers[m.id] === sent[m.id]
+                                ? '修改我的觀察'
+                                : '檢查並送出'
+                              : '加上我的觀察'}
+                            <ArrowRight />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+              {OPTIONS.map(({ id, label }) => (
+                <div key={id} className="metric" data-choice={id}>
+                  <strong>{label}</strong>
+                  {pair.map((m, i) => {
+                    const report = pub.reports.find((r) => r.id === m?.id && r.total > 0)
+                    const mine = m && answers[m.id]?.includes(id)
+                    const value = report ? ((report.counts[id] * 100) / report.total).toFixed(1) + '%' : ''
+                    return (
+                      <div className="bar" key={i}>
+                        <span className="sr">{m?.name}</span>
+                        <div className={report ? '' : 'missing'}>
+                          <div style={{ width: value || 0 }} />
+                        </div>
+                        <span>
+                          {mine && <b>我 </b>}
+                          {value || '—'}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </section>
+            <p className="reader-caption">
+              近 28 天每個瀏覽器每家只計最後一份。分母含略過，可複選，合計可能超過 100%。結果不代表全民意見。
+            </p>
+          </>}
+          {live && <details className="evidence">
+            <summary>撤回先前的觀察</summary>
+            <label>查詢本瀏覽器曾送出的媒體（含榜外）
+              <select value={withdraw} onChange={e=>choose(e.target.value)}>
+                <option value="">請選擇媒體</option>
+                {ALL_MEDIA.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            </label>
+            {withdraw && <Submit key={withdraw} id={withdraw} withdrawOnly back={(msg,removed)=>{
+              choose('')
+              notify(msg)
+              if (removed) record(prev=>setAnswer(prev,withdraw,[]))
+            }} />}
+          </details>}
+          {live && active && <EventStrip onMore={() => {location.hash='#news'}} />}
+        </div>
+        {!!all.length && <OutletRanking all={all} first={a} second={b}
+          onPick={id=>{left(a); right(id)}} />}
+        {live && active && <aside className="reader-news" aria-label="最新報導">
+          <Headlines compact onMore={() => {location.hash='#news'}} />
+        </aside>}
       </div>
-      <div className="rows">
-        {!matches.length && <p>找不到符合的媒體。</p>}
-        {matches.map((m) => (
-          <button
-            key={m.id}
-            disabled={m.id === a}
-            aria-pressed={m.id === b}
-            onClick={() => {
-              left(a)
-              right(m.id)
-              window.scrollTo(0, 0)
-            }}
-          >
-            <MediaMark media={m} />
-            {m.name}
-          </button>
-        ))}
-      </div>
-      </>}
     </>
   )
 }
@@ -969,7 +956,12 @@ function App() {
       return false
     }
   })
-  const tab = hash.startsWith('#/contribute/') || hash === '#friends' ? 0 : hash === '#map' ? 2 : live && hash === '#sources' ? 3 : 1
+  const [lookup, setLookup] = useState({query:'', sequence:0})
+  const tab = hash.startsWith('#/contribute/') || hash === '#friends' ? 0
+    : hash === '#map' ? 2
+    : live && hash === '#sources' ? 3
+    : live && /^#guide(?:-|$)/.test(hash) ? 4
+    : live && hash === '#news' ? 5 : 1
   useEffect(() => {
     function route() {
       const previous = live && previousPath(location.hash)
@@ -979,7 +971,8 @@ function App() {
         recover(undefined)
         remember((n) => n + 1)
       }
-      window.scrollTo(0, 0)
+      if (location.hash !== '#sources') setLookup({query:'', sequence:0})
+      if (!location.hash.startsWith('#guide-')) window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', route)
     const timer = setInterval(() => {
@@ -998,6 +991,7 @@ function App() {
   }, [period])
   useEffect(() => title(tabs[tab]), [tab])
   const [focus, focusOn] = useState<{id:string; annotate?:boolean}>({ id: '' })
+  const home = () => focusOn({id:''})
   const [initial] = useState(() => loadDraft(period))
   const [answers, save] = useState<Answers>(initial?.answers ?? {})
   const [keep, retain] = useState(!!initial)
@@ -1038,12 +1032,21 @@ function App() {
     : ''
   return (
     <>
-      <header>
-        <div className="wrap">
+      {live ? <>
+        <a className="live-skip" href="#content" onClick={event => {
+          event.preventDefault()
+          document.getElementById('content')?.focus()
+        }}>跳至主要內容</a>
+        <LiveHeader tab={tab} onHome={home} onSearch={query => {
+          setLookup(prev=>({query,sequence:prev.sequence+1}))
+          location.hash='#sources'
+        }} />
+      </> : <header className="site-header">
+        <div className="site-header-row">
           <a href="#readers" aria-label="Lean">
             <Wordmark />
           </a>
-          <nav>
+          <nav className="site-nav">
             {tabs.map((t, i) => (
               <a key={t} href={paths[i]} aria-current={tab === i ? 'page' : undefined}>
                 {t}
@@ -1052,21 +1055,21 @@ function App() {
           </nav>
           <small>{time && '篇數 · 台北 ' + time + ' 更新'}</small>
         </div>
-      </header>
+      </header>}
       <Directory.Provider value={dir}>
-      <main className="wrap">
+      <main className="live-main" id="content" tabIndex={-1}>
         {expired && tab === 0 && (
           <p role="status">
             台灣時間已跨日，上一輪草稿已清除。可用兩則聊天訊息找回對照。
             <button onClick={() => markExpired(false)}>知道了</button>
           </p>
         )}
-        {dir.error && (
+        {tab < 4 && dir.error && (
           <p role="alert">
             {live ? '本期名單暫時讀不到，仍可撤回觀察。' : '篇數暫時讀不到，仍可比較或撤回觀察。'}<button onClick={dir.retry}>重試</button>
           </p>
         )}
-        {live && !dir.error && !all.length && <p role="status">正在核對本期新聞網站名單…</p>}
+        {live && tab < 4 && !dir.error && !all.length && <p role="status">正在核對本期新聞網站名單…</p>}
         {history && (
           <div hidden={tab !== 0}>
             <HistoryComparison {...history} period={period} close={() => recover(undefined)} />
@@ -1086,9 +1089,15 @@ function App() {
             fault={fault}
           />}
         </div>
-        <div hidden={tab !== 1}>
-          <Readers key={period} all={all} answers={answers} save={save} focus={focus} />
-        </div>
+        <NewsProvider enabled={live && (tab === 1 || tab === 5)}>
+          <div hidden={tab !== 1}>
+            <Readers key={period} all={all} answers={answers} save={save} focus={focus} active={tab===1} />
+          </div>
+          {tab === 5 && <>
+            <h1 className="sr-only">新聞與同題報導</h1>
+            <Headlines />
+          </>}
+        </NewsProvider>
         <div hidden={tab !== 2}>
           {!live && !dir.data && !dir.error && <p>正在讀取最新篇數…</p>}
           {dir.data && !!all.length && (
@@ -1104,17 +1113,14 @@ function App() {
         </div>
         {tab === 3 && dir.data?.ranking && <div className="insights live-sources">
           <h1>來源對照</h1>
-          <p><a href="/previous/#/insights">查詢各頻道指定日期的影片與新聞收錄量 ↗</a></p>
-          <Traffic onMedia={id=>{focusOn({id,annotate:true}); location.hash='#readers'}} />
+          <p><a href="/previous/#/insights" target="_blank" rel="noopener noreferrer">查詢各頻道指定日期的影片與新聞收錄量 ↗</a></p>
+          <Traffic key={lookup.sequence} initialQuery={lookup.query} onMedia={id=>{focusOn({id,annotate:true}); location.hash='#readers'}} />
         </div>}
-        {tab < 2 && <p className="draft-note">朋友對照和讀者觀察共用本頁選項。已送出的回覆需另行撤回。</p>}
-        <footer>
-          {tab < 2 && <span>觀察期間　{period}</span>}
-          <span>{!live && '私人試用 · '}只有按下送出的觀察會計入統計</span>
-          {live && <a href="/previous/#/contribute">舊版帳號與撤回紀錄</a>}
-          <span>篇數來源　新文易數 {time}</span>
-        </footer>
+        {tab === 4 && <LiveGuide />}
+        {tab < 2 && <p className="draft-note">觀察期間　{period} · 朋友對照和讀者觀察共用本頁選項。已送出的回覆需另行撤回。</p>}
       </main>
+      {live ? <LiveFooter tab={tab} onHome={home} /> :
+        <footer className="local-notice">私人試用 · 只有按下送出的觀察會計入統計 · 篇數來源　新文易數 {time}</footer>}
       </Directory.Provider>
     </>
   )

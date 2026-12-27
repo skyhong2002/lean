@@ -13,12 +13,12 @@ const format = (date:string) => taipei.format(new Date(date))
 
 const NewsContext = createContext<{feed?:NewsFeed|null;retry:()=>void}|null>(null)
 
-export function NewsProvider({children}:{children:ReactNode}) {
-  const {live} = useMedia()
+export function NewsProvider({children,enabled=true}:{children:ReactNode; enabled?:boolean}) {
+  const live = useMedia().live && enabled
   const [feed,setFeed] = useState<NewsFeed|null>()
   const [attempt,setAttempt] = useState(0)
   useEffect(()=>{
-    if (!live) return
+    if (!live) { setFeed(undefined); return }
     const controller = new AbortController()
     let busy = false
     let expiry:number | undefined
