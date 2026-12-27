@@ -3,7 +3,11 @@ import { json } from 'node:stream/consumers'
 import { digest } from './privacy.ts'
 import { realtime } from './realtime.ts'
 
-type Preview = { owner: string; assets: (path: string, res: ServerResponse) => Promise<void> }
+type Preview = {
+  owner: string
+  assets: (path: string, res: ServerResponse) => Promise<void>
+  store?: Pick<ReturnType<typeof realtime>, 'write' | 'current' | 'expire'> & { read: () => unknown }
+}
 
 async function ranked(socketPath: string, id: string) {
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
@@ -26,7 +30,7 @@ export function createReaderServer(origin: string, config: Preview | { mediaSock
   const preview = 'owner' in config ? config : undefined
   if (new URL(origin).origin !== origin || !origin.startsWith('https://') || (preview && !preview.owner))
     throw Error('Invalid reader configuration')
-  const data = realtime()
+  const data = preview?.store ?? realtime()
   const pending = new Map<string, symbol>()
   const clients = new Set<ServerResponse>()
   const frame = () => 'data: ' + JSON.stringify(data.read()) + '\n\n'

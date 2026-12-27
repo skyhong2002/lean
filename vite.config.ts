@@ -23,8 +23,10 @@ function localIcons() {
 
 export default defineConfig(({ command, mode }) => {
   const withIcons = command === 'build' && mode === 'with-icons'
-  const reader = mode === 'live' || mode === 'lab'
+  const duo = command === 'build' && mode === 'duo'
+  const reader = mode === 'live' || mode === 'lab' || duo
   return {
+    publicDir: duo ? false : 'public',
     define: { __LEAN_ICONS__: JSON.stringify(withIcons ? localIcons() : {}) },
     build: { outDir: reader ? 'private/' + mode : withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist' },
     plugins: [
@@ -32,8 +34,8 @@ export default defineConfig(({ command, mode }) => {
         name: 'lean-reader-lab',
         transformIndexHtml: {
           order: 'pre',
-          handler: html => html.replace('/src/main.tsx', '/src/lab/main.tsx')
-            .replace(/<meta name="description".*?>/, mode === 'lab'
+          handler: html => html.replace('/src/main.tsx', duo ? '/src/duo/main.tsx' : '/src/lab/main.tsx')
+            .replace(/<meta name="description".*?>/, mode !== 'live'
               ? '<meta name="robots" content="noindex,nofollow">'
               : '<meta name="description" content="看看讀者怎麼看台灣媒體，邀朋友各自選擇，再對照彼此的觀察。"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/pwa/icon-192.png">'),
         },

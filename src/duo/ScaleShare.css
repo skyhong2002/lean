@@ -1,0 +1,41 @@
+.sp-sheet .sp-preview,
+.sp-sheet .sp-select {
+  max-height: 390px;
+  overflow-y: auto;
+  border-radius: 12px;
+  scrollbar-width: thin;
+}
+.sp-sheet .pl-canvas {
+  max-width: 100%;
+}
+.sp-sheet .sp-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.sp-sheet [aria-pressed='true'] .sp-check {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.sp-sheet .pl-pick small {
+  flex: none;
+}
+.sp-sheet .sp-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5em 5em;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sp-sheet .sp-pair > :first-child {
+  text-align: start;
+}
+.sp-sheet .pl-buttons button {
+  padding-inline: 4px;
+}
