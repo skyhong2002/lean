@@ -49,7 +49,7 @@ test('live comparisons, new invitations and evidence use the same ranked publish
   await page.getByRole('link',{name:'來源對照',exact:true}).click()
   await expect(page.locator('.source-table tbody tr')).toHaveCount(3)
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
-  await expect(page.locator('.source-channels').first().locator('img')).toHaveCount(0)
+  await expect(page.locator('.source-channels').first().locator('img')).toHaveAttribute('src','/media/channels/269.png')
   const setn = page.locator('.source-table tbody tr').nth(1)
   const publisher = setn.locator('.source-articles a img')
   const channel = setn.getByRole('link',{name:'三立新聞網SETN',exact:true}).locator('img')

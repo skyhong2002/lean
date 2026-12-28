@@ -95,7 +95,7 @@ export function freezeRankedScope(roster: import('./roster.ts').Roster, rule: Om
   items: readonly AnalysisMaterial[], now: number) {
   const sources = roster.sites.flatMap(site => [
     ...(site.tagId ? ['tag:'+site.tagId] : []),
-    ...site.channels.map(channel=>'youtube:'+channel.youtubeId),
+    ...site.channels.filter(channel=>!channel.referenceOnly).map(channel=>'youtube:'+channel.youtubeId),
   ])
   return freezeScope({...rule, version:roster.version + ':' + rule.start + ':' + rule.end, sources},items,now)
 }

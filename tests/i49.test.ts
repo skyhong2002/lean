@@ -87,3 +87,15 @@ it('uses the selected news brands and verified channel identities for future pro
     .toContainEqual({source,count:1})
   expect(freezeRankedScope(withoutTag,rule,[material],end)).toBeNull()
 })
+
+it('does not admit talk-show references or external-only videos as editorial inputs', async () => {
+  const {freezeRankedScope} = await import('../server/analysisScope')
+  const {matchSources} = await import('../server/roster')
+  const sites = ['tw.news.yahoo.com','n.yam.com','worldjournal.com','today.line.me'].map((domain,i)=>({
+    domain,rank:i+1,name:domain,taiwanVisits:1,taiwanBasis:'measured'
+  }))
+  const roster = matchSources({month:'202611',fetchedAt:'2026-12-01T00:00:00Z',sites},[])
+  const source='youtube:UCmMnzrvnsSnv-0u9M1Rxiqw'
+  expect(freezeRankedScope(roster,rule,[{...item,source,candidates:[source]}],end)?.coverage)
+    .toEqual([{source,count:1}])
+})

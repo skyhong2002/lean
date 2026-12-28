@@ -60,7 +60,7 @@ test('news ranks govern the dashboard, contributions and grouped source links',a
   await page.getByRole('button',{name:/文章與頻道對照/}).click()
   const table = page.locator('.source-table')
   await expect(table.locator('tbody tr')).toHaveCount(3)
-  await expect(table.locator('tbody tr').first()).toContainText('尚無已核對頻道')
+  await expect(table.getByRole('link',{name:'Yahoo風向'})).toHaveAttribute('href','https://youtube.observe.tw/channels/269')
   await page.getByLabel('搜尋媒體、網域或頻道').fill('SETN')
   await expect(table.locator('tbody tr')).toHaveCount(1)
   await expect(table.locator('.source-channels a')).toHaveCount(rankedChannels['setn.com'].length)

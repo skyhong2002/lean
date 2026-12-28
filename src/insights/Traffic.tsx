@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { FileJson, Search } from 'lucide-react'
 import { MediaMark } from '../art/MediaMark'
 import { DirectoryStatus, useMedia } from '../live'
+import { youtubeUrl } from './rankedChannels'
 import './traffic.css'
 
 // 與目錄的官方網址逐一核對。保留新聞子網域，避免連到整個集團的報表。
@@ -34,10 +35,10 @@ export function Traffic({onMedia, initialQuery = ''}: {onMedia?: (id:string)=>vo
     const volumes = new Map(data.media.map(item=>[item.id,item.last24h]))
     const channels = new Set(sites.flatMap(site=>site.channels.map(channel=>channel.id)))
     const term = normalize(query)
-    const results = sites.filter(({domain,name,tagId,channels})=>{
+    const results = sites.filter(({domain,name,tagId,channels,directChannel})=>{
       const item = tagId && outlets.get(tagId)
       return !term || [domain,name,tagId ?? '',...(item ? [item.name,...item.aliases] : []),
-        ...channels.map(channel=>channel.title)].some(value=>normalize(value).includes(term))
+        directChannel?.title ?? '', ...channels.map(channel=>channel.title)].some(value=>normalize(value).includes(term))
     })
     return <section className="source-comparison">
       <h2>{month.slice(0,4)} 年 {Number(month.slice(4))} 月新聞網站前 {sites.length} 名</h2>
@@ -45,7 +46,7 @@ export function Traffic({onMedia, initialQuery = ''}: {onMedia?: (id:string)=>vo
       <dl className="insights-metrics">
         <div><dt>對應新文易數</dt><dd>{sites.filter(site=>site.tagId).length} 站</dd></div>
         <div><dt>對應有影</dt><dd>{sites.filter(site=>site.channels.length).length} 站</dd></div>
-        <div><dt>已核對頻道</dt><dd>{channels.size} 個</dd></div>
+        <div><dt>有影頻道</dt><dd>{channels.size} 個</dd></div>
       </dl>
       <div className="insights-controls">
         <label className="insights-search">
@@ -60,10 +61,10 @@ export function Traffic({onMedia, initialQuery = ''}: {onMedia?: (id:string)=>vo
       {!!results.length && <table className="source-table" aria-label="網站雷達、新文易數與有影來源對照">
         <thead><tr>
           <th scope="col">網站雷達</th><th scope="col">台灣月造訪<small>百萬次</small></th>
-          <th scope="col">新文易數<small>近 24 小時</small></th><th scope="col">有影頻道</th>
+          <th scope="col">新文易數<small>近 24 小時</small></th><th scope="col">影音來源</th>
           {onMedia && <th scope="col">貢獻</th>}
         </tr></thead>
-        <tbody>{results.map(({rank,domain,name,taiwanVisits,taiwanBasis,tagId,channels})=>{
+        <tbody>{results.map(({rank,domain,name,taiwanVisits,taiwanBasis,tagId,channels,directChannel})=>{
           const item = tagId ? outlets.get(tagId) : undefined
           const volume = tagId ? volumes.get(tagId) : null
           return <tr key={domain}>
@@ -82,12 +83,20 @@ export function Traffic({onMedia, initialQuery = ''}: {onMedia?: (id:string)=>vo
                 <small><span>近 24 小時 </span>{volume == null ? '篇數暫缺' : volume.toLocaleString('zh-TW')+' 篇'}</small>
               </div> : <small>尚未核對</small>}
             </td>
-            <td className="source-channels"><span>有影頻道</span>
-              <div>{channels.length ? channels.map(channel=>
-                <a key={channel.id} href={`https://youtube.observe.tw/channels/${channel.id}`} {...external}>
-                  <ChannelMark id={channel.id} title={channel.title}/>{channel.title}
-                </a>
-              ) : <small>尚無已核對頻道</small>}</div>
+            <td className="source-channels"><span>影音來源</span>
+              <div>{channels.map(channel=>
+                <div key={channel.id}>
+                  <a href={`https://youtube.observe.tw/channels/${channel.id}`} {...external}>
+                    <ChannelMark id={channel.id} title={channel.title}/>{channel.title}
+                  </a>
+                  {channel.note && <small>{channel.note}</small>}
+                </div>
+              )}
+              {directChannel && <>
+                <a href={youtubeUrl(directChannel)} {...external}>{directChannel.title} · YouTube ↗</a>
+                <small>{directChannel.note} 有影目錄暫查不到此頻道。</small>
+              </>}
+              {!channels.length && !directChannel && <small>尚無已核對頻道</small>}</div>
             </td>
             {onMedia && <td className="source-action">{item
               ? <button type="button" className="btn" aria-label={'標註'+item.name} onClick={()=>onMedia(item.id)}>標註</button>
