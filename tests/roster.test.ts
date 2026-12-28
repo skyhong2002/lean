@@ -96,3 +96,25 @@ it.each(['offline','delisted'])('withdrawal wins while a submission waits on the
     await app.close()
   }
 })
+
+it('四家媒體的影音參考使用正確識別碼，YouTube 直連不計入有影', async () => {
+  const {playChannels} = await import('../server/roster')
+  const roster = matchSources(ranking,media)
+  const channels = playChannels(roster.sites.map(s=>s.tagId!))
+  for(const [id,yt,tracked] of [
+    ['yahoo','UCxZfa0CeFxtTw3ukM8B-75w','269'],
+    ['today_line_me','UCmMnzrvnsSnv-0u9M1Rxiqw','515'],
+    ['worldjournal','UCkohPTwjkan3z7_cPylpTKg',null],
+    ['yam','UC_2dHXoVBGjPNXrVv6LxT8A',null],
+  ] as const) {
+    const site=roster.sites.find(s=>s.tagId===id)!
+    expect(channels[id].map(c=>c.youtubeId)).toEqual([yt])
+    if (tracked) expect(site.channels).toMatchObject([{id:tracked,youtubeId:yt}])
+    else {
+      expect(site.channels).toEqual([])
+      expect(site.directChannel?.youtubeId).toBe(yt)
+    }
+  }
+  expect(Object.values(channels).filter(row=>row.length)).toHaveLength(30)
+  expect(playChannels([])).toEqual({})
+})

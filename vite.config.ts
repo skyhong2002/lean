@@ -1,3 +1,4 @@
+import { playData } from './server/load-play.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { MEDIA } from './src/catalog.ts'
 import { defineConfig } from 'vite'
@@ -23,11 +24,23 @@ function localIcons() {
 
 export default defineConfig(({ command, mode }) => {
   const withIcons = command === 'build' && mode === 'with-icons'
+  const play = command === 'build' && mode === 'play'
   const reader = mode === 'live' || mode === 'lab'
   return {
+    publicDir: play ? false : 'public',
     define: { __LEAN_ICONS__: JSON.stringify(withIcons ? localIcons() : {}) },
-    build: { outDir: reader ? 'private/' + mode : withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist' },
+    build: { outDir: play ? 'private/play' : reader ? 'private/' + mode : withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist' },
     plugins: [
+      play && {
+        name: 'lean-local-play',
+        transformIndexHtml: {
+          order: 'pre',
+          handler: html => html.replace('/src/main.tsx', '/src/play/main.tsx')
+            .replace(/<meta name="description".*?>/, '<meta name="robots" content="noindex,nofollow">')
+            .replace('<div id="root">', () => '<script type="application/json" id="play-data">' +
+              playData() + '</script><div id="root">'),
+        },
+      },
       reader && {
         name: 'lean-reader-lab',
         transformIndexHtml: {
@@ -48,7 +61,7 @@ export default defineConfig(({ command, mode }) => {
           const notices = ['LICENSE', ...['react', 'react-dom', 'scheduler', 'lucide-react']
             .map(name => 'node_modules/' + name + '/LICENSE')]
             .map(path => path + '\n' + readFileSync(path, 'utf8')).join('\n')
-          const rights = withIcons ? '\n本機試用版。媒體識別圖權利屬各權利人，不適用 Lean 的 MIT 授權。請勿散布此試用檔。' : ''
+          const rights = withIcons || play ? '\n本機試用版。媒體識別圖權利屬各權利人，不適用 Lean 的 MIT 授權。請勿散布此試用檔。' : ''
           return [
             { tag: 'template', injectTo: 'body', attrs: { id: 'licenses' }, children: (notices + rights).replaceAll('&', '&amp;').replaceAll('<', '&lt;') },
             ...(withIcons ? [{

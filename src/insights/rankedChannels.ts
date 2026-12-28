@@ -1,9 +1,15 @@
 // 2026-12-27 以有影儀表板 https://youtube.observe.tw/api/v1/channels 的 id、youtubeId、title、
 // 頻道簡介和 /api/v1/channels/{id}/videos 的報導核對。鍵為網站雷達網域，不代表名次。
-// 僅列可辨識的新聞主頻、同品牌採編與直播頻道。實際分析仍需逐片核對期間、議題、
-// 原始來源並去重。空陣列表示尚無可確認的對應，不能解讀為該品牌沒有影片。
-export const rankedChannels: Record<string, { id: string; youtubeId: string; title: string }[]> = {
-  'tw.news.yahoo.com': [],
+// 2026-12-28 另查官網及 YouTube 的頻道 ID。僅供參考的節目不納入分析來源。
+// 實際分析仍需逐片核對期間、議題、原始來源並去重。
+export type VideoLink = { youtubeId: string; title: string; note?: string }
+export type TrackedChannel = VideoLink & { id: string; referenceOnly?: boolean }
+export const rankedChannels: Record<string, TrackedChannel[]> = {
+  // https://tw.news.yahoo.com/politics 頁尾連至 @YahooTWlisten
+  'tw.news.yahoo.com': [{
+    id: '269', youtubeId: 'UCxZfa0CeFxtTw3ukM8B-75w', title: 'Yahoo風向', referenceOnly: true,
+    note: 'Yahoo TV 政論節目。來賓發言不代表 Yahoo 新聞編輯部。',
+  }],
   'setn.com': [
     { id: '1635', youtubeId: 'UCIU8ha-NHmLjtUwU7dFiXUA', title: '三立新聞網SETN' },
     { id: '39', youtubeId: 'UC2TuODJhC03pLgd6MpWP0iw', title: '三立新聞LIVE' },
@@ -36,7 +42,11 @@ export const rankedChannels: Record<string, { id: string; youtubeId: string; tit
     { id: '407', youtubeId: 'UCR3asjvr_WAaxwJYEDV_Bfw', title: '東森新聞 CH51' },
     { id: '210', youtubeId: 'UCeQZRoB7L6vKnR8T7y1lt9A', title: '東森新聞 EBC LIVE' },
   ],
-  'today.line.me': [],
+  // @LINETODAYWORLD 的頻道簡介明列 LINE TODAY 自製。
+  'today.line.me': [{
+    id: '515', youtubeId: 'UCmMnzrvnsSnv-0u9M1Rxiqw', title: 'TODAY 看世界',
+    note: 'LINE TODAY 自製國際新聞節目。請區分自製內容與合作媒體供稿。',
+  }],
   'cna.com.tw': [
     { id: '1346', youtubeId: 'UC7ymKGCl6EVLh7z6sq7TBZA', title: '中央社' },
     { id: '3407', youtubeId: 'UC8wFdKaW30DbwykDUs_b09w', title: '中央社政經中心' },
@@ -87,3 +97,16 @@ export const rankedChannels: Record<string, { id: string; youtubeId: string; tit
   'epochtimes.com': [{ id: '1326', youtubeId: 'UCAk-SBMZp79a4k2CAqqoDLQ', title: '大紀元新聞網' }],
   'n.yam.com': [],
 }
+
+// 頻道身分已核對，但有影公開目錄尚查不到對應編號。只供讀者開啟原頻道。
+export const youtubeOnly: Partial<Record<string, VideoLink>> = {
+  // https://www.worldjournal.com/wj/story/124211/9961501 內的「世網YouTube」
+  'worldjournal.com': { youtubeId: 'UCkohPTwjkan3z7_cPylpTKg', title: '世界新聞網 World Journal' },
+  // https://n.yam.com/Article/20211213663732 嵌入影片 tqfYIA7ZL8I，影片簡介連回同文。
+  'n.yam.com': {
+    youtubeId: 'UC_2dHXoVBGjPNXrVv6LxT8A', title: '蕃小編（蕃新聞）',
+    note: '歷史影音，含合作供稿。未核實近期政治報導。',
+  },
+}
+
+export const youtubeUrl = (channel: VideoLink) => 'https://www.youtube.com/channel/' + channel.youtubeId
