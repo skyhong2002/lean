@@ -1,5 +1,6 @@
 import { playData } from './server/load-play.ts'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { MEDIA } from './src/catalog.ts'
 import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
@@ -31,7 +32,10 @@ export default defineConfig(({ command, mode }) => {
     ? readdirSync(process.env.LEAN_MARKS_DIR).filter(name => /^[a-z0-9_-]+\.png$/.test(name))
     : []
   const reader = mode === 'live' || mode === 'lab'
+  // Vite otherwise scans every HTML file, including archived single-file builds in private/.
+  const entry = productionPlay || play ? 'src/play/main.tsx' : reader ? 'src/lab/main.tsx' : 'src/main.tsx'
   return {
+    optimizeDeps: { entries: [entry] },
     publicDir: play ? false : 'public',
     define: {
       __LEAN_ICONS__: JSON.stringify(withIcons ? localIcons() : {}),
@@ -45,7 +49,7 @@ export default defineConfig(({ command, mode }) => {
         name: 'lean-production-play',
         transformIndexHtml: {
           order: 'pre',
-          handler: html => html.replace('/src/main.tsx', '/src/play/main.tsx')
+          handler: html => html.replace('/src/main.tsx', '/' + entry)
             .replace(/<meta name="description".*?>/, '<meta name="description" content="滑動媒體字標，排出你眼中的政治報導光譜，也能從夯到拉評價媒體，和朋友交換圖卡。"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/pwa/icon-192.png">')
             .replace('<div id="root"></div>', '<div id="root"><p role="status" style="margin:3rem auto;text-align:center">正在讀取媒體名單…</p></div>'),
         },
@@ -54,7 +58,7 @@ export default defineConfig(({ command, mode }) => {
         name: 'lean-local-play',
         transformIndexHtml: {
           order: 'pre',
-          handler: html => html.replace('/src/main.tsx', '/src/play/main.tsx')
+          handler: html => html.replace('/src/main.tsx', '/' + entry)
             .replace(/<meta name="description".*?>/, '<meta name="robots" content="noindex,nofollow">')
             .replace('<div id="root">', () => '<script type="application/json" id="play-data">' +
               playData() + '</script><div id="root">'),
@@ -64,7 +68,7 @@ export default defineConfig(({ command, mode }) => {
         name: 'lean-reader-lab',
         transformIndexHtml: {
           order: 'pre',
-          handler: html => html.replace('/src/main.tsx', '/src/lab/main.tsx')
+          handler: html => html.replace('/src/main.tsx', '/' + entry)
             .replace(/<meta name="description".*?>/, mode === 'lab'
               ? '<meta name="robots" content="noindex,nofollow">'
               : '<meta name="description" content="看看讀者怎麼看台灣媒體，邀朋友各自選擇，再對照彼此的觀察。"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/pwa/icon-192.png">'),
@@ -93,6 +97,7 @@ export default defineConfig(({ command, mode }) => {
     ],
     server: {
       host: '127.0.0.1',
+      watch: { ignored: [resolve(import.meta.dirname, 'private')] },
       strictPort: true,
       proxy: { '^/(api|auth|media)/': 'http://127.0.0.1:8787' },
       // The development checkout can contain unpublished research notes.
