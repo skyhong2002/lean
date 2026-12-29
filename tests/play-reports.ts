@@ -640,6 +640,8 @@ try {
     await el('dialog').waitFor({ state: 'detached' })
     await press('.pl-dock .pl-main')
     if (!mobile) {
+      assert.ok(!(await el('.sp-settings[open]').count()))
+      await press('.sp-settings > summary')
       assert.ok(await el('.sp-settings[open]').isVisible())
       for (const selector of [
         '.sp-formats button:nth-child(2)',

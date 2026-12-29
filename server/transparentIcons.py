@@ -44,6 +44,47 @@ def transparent(icon, name):
     return icon
 
 
+def pair_udn():
+    """Pair the reviewed UDN icon and name once, without changing other mastheads."""
+    wide = ROOT.with_name("lean-wordmarks")
+    manifest = wide / "manifest.json"
+    if not manifest.exists():
+        return
+    data = json.loads(manifest.read_text())
+    row = next((r for r in data["rows"] if r["id"] == "udn"), None)
+    # A new source may already include the icon. Only compose the known name-only SVG export.
+    if not row or row["sha256"] != "1107cf9a7981d30b9f4c13a41f8c85d00480fbd39f29db60a548edc76e73936f":
+        return
+    icons = json.loads((ROOT / "manifest.json").read_text())
+    icon = next((r for r in icons["rows"] if r["id"] == "udn"), None)
+    if not icon or icon["sha256"] != "d71b04494843d0e5524004d5fe08087499fc85636ef9bb18ae605cb5d670eb8c":
+        return
+    path = wide / "udn.png"
+    symbol = ROOT / "udn.png"
+    for source, entry in ((path, row), (symbol, icon)):
+        if hashlib.sha256(source.read_bytes()).hexdigest() != entry["sha256"]:
+            raise ValueError("UDN source does not match its manifest")
+    # 126px icon, 18px clear space and 496px lettering. Keep the face opaque.
+    result = Image.new("RGBA", (640, 126))
+    with Image.open(symbol) as face, Image.open(path) as name:
+        # The 192px app icon has a dark shadow along two outside edges.
+        # Keep the antialiased contour but use the flat orange of the masthead.
+        flat = face.convert("RGBA")
+        rim = Image.new("RGBA", flat.size, (244, 108, 0))
+        rim.putalpha(flat.getchannel("A"))
+        rim.paste(flat.crop((20, 20, 172, 172)), (20, 20))
+        result.alpha_composite(rim.resize((126, 126), Image.Resampling.LANCZOS))
+        result.alpha_composite(name.convert("RGBA").resize((496, 90), Image.Resampling.LANCZOS), (144, 18))
+    tmp = path.with_suffix(".tmp")
+    result.save(tmp, "PNG", optimize=True)
+    row.update(sourceSha256=row["sha256"], symbolUrl=icon["url"], symbolSha256=icon["sha256"],
+               sha256=hashlib.sha256(tmp.read_bytes()).hexdigest(), height=result.height)
+    meta = manifest.with_suffix(".tmp")
+    meta.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    tmp.replace(path)
+    meta.replace(manifest)
+
+
 def main():
     manifest = ROOT / "manifest.json"
     data = json.loads(manifest.read_text())
@@ -64,6 +105,7 @@ def main():
     temp = manifest.with_suffix(".tmp")
     temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
     temp.replace(manifest)
+    pair_udn()
 
 
 if __name__ == "__main__":

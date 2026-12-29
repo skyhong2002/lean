@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, ChevronDown, CircleHelp, Search } from 'lucide-react'
+import { ArrowRight, ChevronDown, CircleHelp, Search, X } from 'lucide-react'
 import { ALL_MEDIA } from '../catalog'
 import { LIVE_DAYS, type LiveKind, type LivePublic } from '../liveContract'
-import { Logo, matchesMedia, media } from './Logo'
+import { Logo, matchesMedia, media, recommended } from './Logo'
 import { labels as scaleLabels } from './scale'
 import { tierColors, tierLabels } from './tierPoster'
 
@@ -10,8 +10,11 @@ const levels = {
   scale: { labels: scaleLabels, colors: ['#2860d7', '#8cbaff', '#b4bfcc', '#69d4b0', '#008467'] },
   tiers: { labels: tierLabels, colors: tierColors },
 }
+// Display choice only. All counts, including the first response, stay public.
+export const barMinimum = 5
 const format = (n: number) => n.toLocaleString('zh-TW')
 const sum = (values: number[]) => values.reduce((n, value) => n + value, 0)
+const rank = new Map(recommended.map((id, i) => [id, i]))
 
 function validate(data: LivePublic) {
   const seen = new Set<string>()
@@ -84,13 +87,16 @@ type Chart = ReturnType<typeof useLiveChart>
 export function SummaryChart({ chart, explain }: { chart: Chart; explain: () => void }) {
   const { labels, colors, counts, rows, data, failed, retry } = chart
   const total = sum(counts)
+  // One account can rate every outlet, so the pooled count alone isn't
+  // evidence of more than one contributor. Use only public per-outlet totals.
+  const showBars = rows.some((row) => sum(row.counts) >= barMinimum)
   const max = Math.max(...counts, 1)
   return (
     <section className="dh-summary" aria-label="讀者即時統計">
       <div className="pl-row">
         <div className="dh-total" aria-live="polite">
           <strong>{data ? format(total) : '—'}</strong> 筆評分
-          <span>涵蓋 {data ? rows.length : '—'} 家媒體</span>
+          {!!total && <span>{rows.length === 1 ? '單一媒體' : rows.length + ' 家加總'}</span>}
         </div>
         <button className="dh-method" aria-label="查看統計方式" onClick={explain}>
           {data && (
@@ -105,14 +111,15 @@ export function SummaryChart({ chart, explain }: { chart: Chart; explain: () => 
       <div
         className="dh-chart"
         data-empty={!total}
+        data-few={total > 0 && !showBars}
         role="group"
         aria-label={chart.kind === 'scale' ? '立場評分分布' : '從夯到拉評分分布'}
       >
         {labels.map((label, i) => (
           <div key={label} className="dh-column">
             <div className="dh-track">
-              <b>{data ? format(counts[i]) : '—'}</b>
-              {counts[i] > 0 && (
+              {!!total && <b>{format(counts[i])}</b>}
+              {showBars && counts[i] > 0 && (
                 <div
                   className="dh-bar"
                   style={{ background: colors[i], height: (counts[i] / max) * 100 + '%' }}
@@ -137,21 +144,30 @@ export function SummaryChart({ chart, explain }: { chart: Chart; explain: () => 
             ) : !data ? (
               '讀取中…'
             ) : data.active ? (
-              '還沒有評分，等你投下第一票'
+              '還沒有評分，等你投第一票'
             ) : (
               '尚無評分，仍可試玩'
             )}
           </div>
         )}
       </div>
-      <p className="dh-caption">近 {LIVE_DAYS} 天 · 每帳號每家一票 · 非民調</p>
+      <p className="dh-caption">近 {LIVE_DAYS} 天收件 · 每帳號每家一票 · 非民調</p>
     </section>
   )
 }
 
-export function Comparisons({ chart, rate }: { chart: Chart; rate: (id: string) => void }) {
+export function Comparisons({
+  chart,
+  rate,
+  done,
+}: {
+  chart: Chart
+  rate: (id: string) => void
+  done: (id: string) => boolean
+}) {
   const { labels, colors, rows } = chart
   const [filter, search] = useState('')
+  const [filtering, showFilter] = useState(false)
   const [limit, more] = useState(6)
   const matches = rows
     .map((row) => {
@@ -161,59 +177,100 @@ export function Comparisons({ chart, rate }: { chart: Chart; rate: (id: string) 
         item: current ?? ALL_MEDIA.find((item) => item.id === row.mediaId)!,
         current,
         total: sum(row.counts),
+        choice: row.counts.indexOf(1),
       }
     })
     .filter(({ item }) => matchesMedia(item, filter))
-    .sort((a, b) => b.total - a.total || a.mediaId.localeCompare(b.mediaId))
+    .sort(
+      (a, b) =>
+        b.total - a.total ||
+        (rank.get(a.mediaId) ?? Infinity) - (rank.get(b.mediaId) ?? Infinity) ||
+        a.item.name.localeCompare(b.item.name, 'zh-TW'),
+    )
+  const visible = matches.slice(0, limit)
   return (
     <section className="dh-comparisons">
       <div className="pl-row">
         <h2>各家分布</h2>
-        <label className="dh-search">
-          <Search size={17} aria-hidden />
-          <input
-            type="search"
-            aria-label="搜尋已有評分的媒體"
-            placeholder="搜尋媒體"
-            value={filter}
-            onChange={(e) => {
-              search(e.target.value)
-              more(6)
-            }}
-          />
-        </label>
+        {!filtering && rows.length > 12 && (
+          <button className="pl-link" onClick={() => showFilter(true)}>
+            <Search size={16} aria-hidden /> 篩選分布
+          </button>
+        )}
+        {filtering && (
+          <div className="dh-search dh-filter">
+            <Search size={17} aria-hidden />
+            <input
+              autoFocus
+              type="search"
+              aria-label="搜尋已有評分的媒體"
+              placeholder="篩選分布"
+              value={filter}
+              onChange={(e) => {
+                search(e.target.value)
+                more(6)
+              }}
+            />
+            <button
+              className="pl-icon"
+              aria-label="關閉分布篩選"
+              onClick={() => {
+                search('')
+                showFilter(false)
+              }}
+            >
+              <X size={16} aria-hidden />
+            </button>
+          </div>
+        )}
       </div>
       <div className="dh-splits">
-        {matches.slice(0, limit).map(({ item, mediaId, counts, current, total }) => (
+        {visible.map(({ item, mediaId, counts, current, total, choice }) => (
           <details key={mediaId}>
             <summary>
               {current && <Logo media={current} size={28} />}
               <strong>{item.name}</strong>
-              <span>{format(total)} 筆</span>
-              <ChevronDown size={16} aria-hidden />
-              <span className="dh-split" aria-hidden>
-                {counts.map((n, i) => (
-                  <i key={i} style={{ background: colors[i], width: (n / total) * 100 + '%' }} />
-                ))}
+              <span>
+                {total === 1 && (
+                  <span className="dh-choice">
+                    <i style={{ background: colors[choice] }} />
+                    {labels[choice]}
+                  </span>
+                )}
+                {total < barMinimum ? (
+                  <span className="dh-single">僅 {total} 筆</span>
+                ) : (
+                  format(total) + ' 筆'
+                )}
               </span>
+              <ChevronDown size={16} aria-hidden />
+              {total >= barMinimum && (
+                <span className="dh-split" aria-hidden>
+                  {counts.map((n, i) => (
+                    <i key={i} style={{ background: colors[i], width: (n / total) * 100 + '%' }} />
+                  ))}
+                </span>
+              )}
             </summary>
-            <dl>
-              {labels.map((label, i) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{format(counts[i])} 筆</dd>
-                </div>
-              ))}
-            </dl>
-            {current && (
-              <button
-                className="pl-link dh-rate"
-                aria-label={'評一評' + item.name}
-                onClick={() => rate(mediaId)}
-              >
-                換我評 <ArrowUpRight size={15} aria-hidden />
-              </button>
-            )}
+            <div className="dh-breakdown">
+              <dl>
+                {labels.map((label, i) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{format(counts[i])} 筆</dd>
+                  </div>
+                ))}
+              </dl>
+              {current && (
+                <button
+                  className="pl-link dh-rate"
+                  aria-label={(done(mediaId) ? '改答' : '評一評') + item.name}
+                  onClick={() => rate(mediaId)}
+                >
+                  {done(mediaId) ? '改答' : '換我評'} <ArrowRight size={15} aria-hidden />
+                </button>
+              )}
+            </div>
           </details>
         ))}
       </div>

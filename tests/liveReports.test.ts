@@ -16,9 +16,47 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('skips fast swipes but opens a requested report immediately, once per outlet', async () => {
+  vi.useFakeTimers()
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ politics: empty }))
+  vi.stubGlobal('fetch', fetch)
+  const source = liveReports(row())
+  const leave = source.preview(vi.fn())
+  vi.advanceTimersByTime(350)
+  leave()
+  vi.advanceTimersByTime(1000)
+  expect(fetch).not.toHaveBeenCalled()
+  const update = vi.fn()
+  const stop = source.preview(update)
+  const close = source.subscribe(vi.fn())
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await source.reload()
+  vi.advanceTimersByTime(1000)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(update).toHaveBeenCalledTimes(2)
+  stop()
+  close()
+})
+
+it('loads the shared thumbnail once for a card that stays on screen', async () => {
+  vi.useFakeTimers()
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ politics: empty }))
+  vi.stubGlobal('fetch', fetch)
+  const source = liveReports(row())
+  const leave = source.preview(vi.fn())
+  const other = source.preview(vi.fn())
+  leave()
+  vi.advanceTimersByTime(600)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await source.reload()
+  expect(source.status()).toBe('ready')
+  other()
+})
+
 it('shares a request across views and rechecks a loaded group after five minutes', async () => {
   vi.useFakeTimers()
-  const fetch = vi.fn()
+  const fetch = vi
+    .fn()
     .mockResolvedValueOnce(Response.json({ politics: empty }))
     .mockResolvedValueOnce(Response.json({}))
   vi.stubGlobal('fetch', fetch)
@@ -48,7 +86,8 @@ it('shares a request across views and rechecks a loaded group after five minutes
 })
 
 it('preserves prior reports after failure, allows retry, and only replaces report groups', async () => {
-  const fetch = vi.fn()
+  const fetch = vi
+    .fn()
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(Response.json({ name: '', icon: 'invalid', lawmaker: empty }))
     .mockResolvedValueOnce(Response.json({}))
@@ -71,7 +110,8 @@ it('keeps explicit searches independent of a pending default request, including 
   const pending = new Promise<Response>((resolve) => {
     release = resolve
   })
-  const fetch = vi.fn()
+  const fetch = vi
+    .fn()
     .mockReturnValueOnce(pending)
     .mockResolvedValueOnce(Response.json({ reference: empty }))
     .mockResolvedValueOnce(new Response(null, { status: 503 }))

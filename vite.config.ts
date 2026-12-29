@@ -1,4 +1,5 @@
 import { playData } from './server/load-play.ts'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { MEDIA } from './src/catalog.ts'
@@ -28,9 +29,14 @@ export default defineConfig(({ command, mode }) => {
   const play = command === 'build' && mode === 'play'
   const productionPlay = mode === 'production-play'
   const account = mode === 'account'
-  const marks = productionPlay && process.env.LEAN_MARKS_DIR
-    ? readdirSync(process.env.LEAN_MARKS_DIR).filter(name => /^[a-z0-9_-]+\.png$/.test(name))
-    : []
+  const marksDir = productionPlay && process.env.LEAN_MARKS_DIR
+  const marks: Record<string, string> = {}
+  if (marksDir) {
+    for (const name of readdirSync(marksDir)) {
+      if (!/^[a-z0-9_-]+\.png$/.test(name)) continue
+      marks[name] = createHash('sha256').update(readFileSync(resolve(marksDir, name))).digest('hex').slice(0, 12)
+    }
+  }
   const reader = mode === 'live' || mode === 'lab'
   // Vite otherwise scans every HTML file, including archived single-file builds in private/.
   const entry = productionPlay || play ? 'src/play/main.tsx' : reader ? 'src/lab/main.tsx' : 'src/main.tsx'

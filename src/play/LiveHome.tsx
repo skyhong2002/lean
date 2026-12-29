@@ -2,8 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import {
   ArrowRight,
   ArrowUp,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleUserRound,
+  Images,
   Layers,
   Menu,
   Search,
@@ -19,17 +21,22 @@ import { Wordmark } from '../art/Art'
 import { InstallApp } from '../InstallApp'
 import { LIVE_DAYS } from '../liveContract'
 import { observationPeriod, type Media } from '../model'
-import { bundle, Logo, matchesMedia, media } from './Logo'
+import { bundle, Logo, matchesMedia, media, recommended } from './Logo'
 import { outsideSheet } from './FriendResults'
+import { playInvite } from './roundInvite'
 import { readRound } from '../round'
 import { LiveAccount } from './LiveAccount'
-import { useLiveSession } from './LiveSubmission'
+import { SavedEditor, useLiveSession, type SavedRatings } from './LiveSubmission'
+import ScaleShare from './ScaleShare'
+import { TierPreview } from './TierList'
+import { tierTheme } from './tierPoster'
+import type { PosterFormat } from './scalePoster'
 import { ScalePublic, TierCommunity } from './TierPublic'
-import { Comparisons, SummaryChart, useLiveChart } from './LiveCharts'
+import { barMinimum, Comparisons, SummaryChart, useLiveChart } from './LiveCharts'
 import { ReferencePocket } from './ReferencePocket'
 import { useSheetBack } from './useSheetBack'
 import { paleMarks } from './scalePoster'
-import { roundSize } from './outletRound'
+import { shortNames, surveyURL } from './outletRound'
 import type { Ratings } from './scale'
 import './LiveHome.css'
 
@@ -49,10 +56,11 @@ const panels = {
   menu: '導覽選單',
   pick: '挑選媒體',
   guide: '玩法與資料來源',
-  manage: '我的提交與撤回',
+  manage: '我的圖卡與提交',
 }
 type Panel = keyof typeof panels
-const defaultIds = media.slice(0, roundSize).map((m) => m.id)
+const featured = recommended.map((id) => media.find((item) => item.id === id)!)
+const directoryMedia = featured.length ? featured : media
 function Surface({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
@@ -91,11 +99,47 @@ function Surface({ title, close, children }: { title: string; close: () => void;
   )
 }
 
-function Management({ answers, period, ratings }: Drafts) {
+function AccountPoster({ kind, answers }: SavedRatings) {
+  // Never inherit a signature, a choice of outlets or a theme from a local draft.
+  const [theme, setTheme] = useState(tierTheme)
+  const [format, setFormat] = useState<PosterFormat>()
+  const [logos, setLogos] = useState(true)
+  const [ids] = useState(() => Object.keys(answers))
+  const [full, setFull] = useState(() => new Set(ids))
+  const [selection, select] = useState<string[]>()
+  const [previous, restore] = useState<string[]>([])
+  return kind === 'tiers' ? (
+    <TierPreview inline ratings={answers} />
+  ) : (
+    <ScaleShare
+      round={ids}
+      ratings={answers}
+      period={observationPeriod()}
+      selection={selection}
+      previous={previous}
+      retain={(next, before) => {
+        select(next)
+        restore(before)
+      }}
+      format={format}
+      setFormat={setFormat}
+      theme={theme}
+      setTheme={setTheme}
+      logos={logos}
+      setLogos={setLogos}
+      full={full}
+      setFull={setFull}
+    />
+  )
+}
+
+function Management({ answers, period, ratings, active }: Drafts & { active?: 'tier' | 'scale' }) {
   return (
     <div className="dh-manage">
-      <ScalePublic answers={answers} period={period} />
-      <TierCommunity ratings={ratings} />
+      <SavedEditor value={AccountPoster}>
+        <ScalePublic manage expanded={active === 'scale'} answers={answers} period={period} />
+        <TierCommunity manage expanded={active === 'tier'} ratings={ratings} />
+      </SavedEditor>
       <LiveAccount />
     </div>
   )
@@ -118,6 +162,15 @@ export function MissingDeck() {
 function Mark({ item }: { item: Media }) {
   const [missing, fail] = useState(false)
   const logo = bundle.rows.find((row) => row.id === item.id)?.wordmark
+  // Put the two rows of the verified CNA mark side by side in wide cells.
+  if (item.id === 'cna' && logo && !missing && logo.endsWith('?v=6110e595568e')) {
+    return (
+      <span className="dh-mark dh-cna" role="img" aria-label={item.name}>
+        <img src={logo} alt="" onError={() => fail(true)} />
+        <img src={logo} alt="" />
+      </span>
+    )
+  }
   return logo && !missing ? (
     <img
       alt={item.name}
@@ -127,10 +180,91 @@ function Mark({ item }: { item: Media }) {
       onError={() => fail(true)}
     />
   ) : (
-    <span className="dh-fallback">
+    <span className="dh-fallback" data-id={item.id}>
       <Logo media={item} size={25} />
       {item.name}
     </span>
+  )
+}
+
+function Deck({
+  ids,
+  done,
+  play,
+}: {
+  ids: string[]
+  done: (id: string) => boolean
+  play: (id: string) => void
+}) {
+  const rail = useRef<HTMLDivElement>(null)
+  const perPage = 10
+  const pages = Math.ceil(ids.length / perPage)
+  const [page, setPage] = useState(0)
+  function scroll(index: number) {
+    const el = rail.current!
+    el.scrollLeft = index * el.clientWidth
+  }
+  return (
+    <div className="dh-rail" role="group" aria-label="指定起始媒體">
+      <div
+        className="dh-deck"
+        ref={rail}
+        onScroll={(event) => {
+          const el = event.currentTarget
+          if (el.clientWidth) setPage(Math.round(el.scrollLeft / el.clientWidth))
+        }}
+      >
+        {Array.from({ length: pages }, (_, index) => (
+          <div className="dh-page" key={index}>
+            {ids.slice(index * perPage, (index + 1) * perPage).map((id) => {
+              const item = media.find((m) => m.id === id)!
+              return (
+                <button
+                  key={id}
+                  onClick={() => play(id)}
+                  aria-label={item.name + (done(id) ? '，改答' : '，從這家開始')}
+                  title={item.name}
+                >
+                  <Logo media={item} size={60} />
+                  <span className="dh-name">
+                    {item.id === 'nownews' ? '今日新聞' : (shortNames[item.name] ?? item.name)}
+                  </span>
+                  {done(id) && <Check className="dh-done" size={18} aria-hidden />}
+                </button>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+      {pages > 1 && (
+        <>
+          <button
+            className="dh-prev"
+            aria-label="上一批媒體"
+            disabled={!page}
+            onClick={() => scroll(page - 1)}
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <button
+            className="dh-next"
+            aria-label="下一批媒體"
+            disabled={page >= pages - 1}
+            onClick={() => scroll(page + 1)}
+          >
+            <ChevronRight size={20} />
+          </button>
+          <div className="dh-pager" role="status" aria-label="媒體名單頁次">
+            <span className="pl-sr">
+              第 {page + 1} 頁，共 {pages} 頁
+            </span>
+            {Array.from({ length: pages }, (_, i) => (
+              <i key={i} aria-hidden data-current={i === page} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -167,15 +301,34 @@ function Pick({
 }) {
   const [selected, set] = useState(ids)
   const [query, search] = useState('')
-  const [filter, choose] = useState('全部')
-  const filters = ['全部', '還沒評', '已評', ...(bundle.ranked.length ? ['排行內'] : []), '已選']
-  const matches = media.filter(
+  const [filter, choose] = useState(
+    featured.length && ids.every((id) => recommended.includes(id)) ? '精選' : '全部',
+  )
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    list.current?.scrollTo(0, 0)
+  }, [filter, query])
+  function select(next: string[]) {
+    set(next)
+    if (!next.length && filter === '已選') {
+      choose(featured.length ? '精選' : '全部')
+      search('')
+    }
+  }
+  const filters = [
+    ...(featured.length ? ['精選'] : []),
+    '全部',
+    ...(media.some((m) => done(m.id)) ? ['還沒評', '已評'] : []),
+    '已選',
+  ]
+  const ordered = [...media.filter((m) => ids.includes(m.id)), ...media.filter((m) => !ids.includes(m.id))]
+  const matches = (filter === '精選' ? featured : ordered).filter(
     (item) =>
       find(query, item) &&
-      (filter === '全部' ||
+      (filter === '精選' ||
+        filter === '全部' ||
         (filter === '還沒評' && !done(item.id)) ||
         (filter === '已評' && done(item.id)) ||
-        (filter === '排行內' && bundle.ranked.includes(item.id)) ||
         (filter === '已選' && selected.includes(item.id))),
   )
   return (
@@ -196,35 +349,46 @@ function Pick({
         ))}
       </div>
       <div className="pl-row">
-        <span role="status">{matches.length} 家</span>
-        <button
-          className="pl-link"
-          disabled={!matches.length}
-          onClick={() => set([...new Set([...selected, ...matches.map((m) => m.id)])])}
-        >
-          全選符合項目
-        </button>
-        <button className="pl-link" disabled={!selected.length} onClick={() => set([])}>
+        <span role="status">已選 {selected.length} 家</span>
+        {filter !== '已選' && matches.length > 0 && (
+          <button
+            className="pl-link"
+            disabled={!matches.some((m) => !selected.includes(m.id))}
+            onClick={() => set([...new Set([...selected, ...matches.map((m) => m.id)])])}
+          >
+            全選 {matches.length} 家
+          </button>
+        )}
+        {featured.length > 0 && !query.trim() && selected.some((id) => !recommended.includes(id)) && (
+          <button
+            className="pl-link"
+            onClick={() => {
+              set(recommended)
+              choose('精選')
+              list.current?.scrollTo(0, 0)
+            }}
+          >
+            恢復預設
+          </button>
+        )}
+        <button className="pl-link" disabled={!selected.length} onClick={() => select([])}>
           清空
         </button>
       </div>
-      <div className="dh-picklist">
+      <div className="dh-picklist" ref={list}>
         {!matches.length && <p role="status">沒有符合的媒體</p>}
         {matches.map((item) => (
           <button
             key={item.id}
+            aria-label={item.name + (done(item.id) ? '，已評' : '')}
             aria-pressed={selected.includes(item.id)}
             onClick={() =>
-              set(
+              select(
                 selected.includes(item.id) ? selected.filter((id) => id !== item.id) : [...selected, item.id],
               )
             }
           >
-            <Logo media={item} size={28} />
-            <span>
-              {item.name}
-              <small>{new URL(item.url).hostname.replace(/^www\./, '')}</small>
-            </span>
+            <Mark item={item} />
             {done(item.id) && <small>已評</small>}
             <i>{selected.includes(item.id) && <Check size={16} aria-hidden />}</i>
           </button>
@@ -243,7 +407,7 @@ function Sources() {
   return (
     <div className="dh-source-list">
       <SearchBox value={query} onChange={search} />
-      <p className="pl-muted">可查媒體、網域或頻道。網站雷達排行僅用於選材，不影響票數。</p>
+      <p className="pl-muted">精選取自正常新聞調查與網站雷達新聞前 30 名的交集。排行不影響票數。</p>
       {!found.length && <p role="status">查無符合的媒體。</p>}
       {found.map((item) => {
         const channels = bundle.channels[item.id] ?? []
@@ -252,7 +416,7 @@ function Sources() {
             <div className="pl-row">
               <Logo media={item} size={24} />
               <b>{item.name}</b>
-              {bundle.ranked.includes(item.id) && <small>排行內</small>}
+              {recommended.includes(item.id) && <small>精選</small>}
             </div>
             <a href={item.url} {...external}>
               {new URL(item.url).hostname} <ArrowUpRight size={13} />
@@ -285,7 +449,8 @@ function Guide({ manage, sources }: { manage: () => void; sources: () => void })
       <h3>統計怎麼算</h3>
       <p>
         每個 Google 帳號在每種玩法、每家媒體只計最近 {LIVE_DAYS}{' '}
-        天內最後一次提交的評分。柱高對應筆數，各家色條為該級筆數除以該家總筆數。評五家就有五筆，略過不計。
+        天內最後一次提交的評分。各家分開計，略過不計。總圖加總各家評分，受參與者選擇的媒體影響。單家滿{' '}
+        {barMinimum} 筆才畫比例條，至少一家達到這個筆數才畫總圖的長條。展開各家可看每個選項的票數。
       </p>
       <p>
         提交後立即計入，頁面開啟時每 5
@@ -297,7 +462,7 @@ function Guide({ manage, sources }: { manage: () => void; sources: () => void })
         天。公開圖表不列姓名，從第一筆就能看到統計，人少時仍可能從變化推知你的選擇。
       </p>
       <p>
-        在「我的提交」可撤回各玩法的全部評分。撤回立即移除評分。防止舊分頁覆寫的版本紀錄不含選項，最晚在原保留期限屆滿時移除。已分享的副本無法收回。舊版匿名回答請用原瀏覽器另行撤回。
+        關閉或重整會清除草稿。登入後可從「我的圖卡」用仍在保存期內的評分重新製圖，或撤回各玩法的全部評分。撤回立即移除評分。防止舊分頁覆寫的版本紀錄不含選項，最晚在原保留期限屆滿時移除。已分享的副本無法收回。舊版匿名回答請用原瀏覽器另行撤回。
       </p>
       <button className="pl-btn" onClick={manage}>
         我的提交與撤回 <ArrowRight size={15} />
@@ -308,16 +473,18 @@ function Guide({ manage, sources }: { manage: () => void; sources: () => void })
         <a href="https://tag.observe.tw/" {...external}>
           新文易數
         </a>
-        。
-        {bundle.ranked.length > 0 && (
-          <>
-            可篩選
-            <a href="https://site.observe.tw/" {...external}>
-              網站雷達
-            </a>
-            新聞排行前 30 名對應的媒體。
-          </>
-        )}
+        。精選採用
+        <a href={surveyURL} {...external}>
+          正常新聞 2026 年 10 月調查
+        </a>
+        的媒體與
+        <a href="https://site.observe.tw/" {...external}>
+          網站雷達
+        </a>
+        {bundle.month && ' ' + bundle.month.slice(0, 4) + ' 年 ' + Number(bundle.month.slice(4)) + ' 月'}
+        新聞流量前 30 名的交集，依流量排序。只比對媒體名稱，不採用調查分數。
+      </p>
+      <p>
         搜尋也可用網域或已對應的
         <a href="https://youtube.observe.tw/" {...external}>
           有影
@@ -379,7 +546,8 @@ export function LiveHome({
   start,
   ...drafts
 }: HomeProps) {
-  const [tier, choose] = useState(initialTier)
+  const shared = !roundIds ? playInvite(location.hash) : undefined
+  const [tier, choose] = useState(shared?.tier ?? initialTier)
   const [panel, open] = useState<Panel | undefined>(linkedPanel)
   useEffect(() => {
     const follow = (event: HashChangeEvent) => {
@@ -389,19 +557,24 @@ export function LiveHome({
     window.addEventListener('hashchange', follow)
     return () => window.removeEventListener('hashchange', follow)
   }, [])
-  const invite = !roundIds && location.hash.startsWith('#/contribute/') ? readRound(location.hash) : undefined
+  const invite = roundIds
+    ? undefined
+    : location.hash.startsWith('#/play/')
+      ? (shared?.ids ?? [])
+      : location.hash.startsWith('#/contribute/')
+        ? readRound(location.hash)
+        : undefined
   const validInvite =
     invite?.length && invite.every((id) => media.some((item) => item.id === id)) ? invite : undefined
   const [query, search] = useState('')
-  const [limit, expand] = useState(12)
   const directory = useRef<HTMLElement>(null)
-  const { session, failed, retry } = useLiveSession()
+  const { session } = useLiveSession()
   const chart = useLiveChart(tier ? 'tiers' : 'scale')
-  const ids = roundIds ?? validInvite ?? defaultIds
+  const ids = roundIds ?? validInvite ?? recommended
   const done = (id: string) => typeof (tier ? drafts.ratings : drafts.answers)[id] === 'number'
   const count = ids.filter(done).length
   const complete = roundIds && (tier === initialTier ? roundComplete : otherRoundComplete)
-  const matches = media.filter((item) => find(query, item))
+  const matches = directoryMedia.filter((item) => find(query, item))
   function toList() {
     open(undefined)
     requestAnimationFrame(() => {
@@ -414,36 +587,17 @@ export function LiveHome({
   const manage = () => open('manage')
   const navigation = (
     <>
-      <button
-        onClick={() => {
-          open(undefined)
-          window.scrollTo(0, 0)
-        }}
-      >
-        讀者統計
-      </button>
       <button onClick={toList}>媒體名單</button>
-      <button onClick={() => friends(tier, validInvite)}>朋友對照</button>
-      <button onClick={sources}>來源對照</button>
-      <button onClick={guide}>玩法與說明</button>
+      {!!ids.length && <button onClick={() => friends(tier, validInvite)}>和朋友比</button>}
+      <button onClick={guide}>玩法與來源</button>
     </>
   )
-  const account = failed ? (
-    <button onClick={retry}>重試登入狀態</button>
-  ) : session?.user ? (
+  const account = session?.user ? (
     <a href="/previous/#/history" {...external} className="dh-identity">
       <CircleUserRound size={17} />
       <span>{session.user.name}</span>
     </a>
-  ) : session?.google ? (
-    <a href="/auth/google" {...external} className="dh-identity">
-      Google 登入
-    </a>
-  ) : (
-    <a href="/previous/#/history" {...external} className="dh-identity">
-      帳號
-    </a>
-  )
+  ) : null
   return (
     <div className="dh-home" data-mode={tier ? 'tier' : 'scale'}>
       <header className="dh-header">
@@ -452,12 +606,9 @@ export function LiveHome({
             <Wordmark />
           </button>
           <nav aria-label="主要導覽">{navigation}</nav>
-          <button className="pl-icon" aria-label="搜尋所有媒體" onClick={toList}>
-            <Search size={19} />
-          </button>
           <ThemeToggle />
           <button className="dh-mine" aria-haspopup="dialog" onClick={manage}>
-            我的提交
+            <Images size={17} aria-hidden /> 我的圖卡
           </button>
           {account}
           <button aria-label="開啟導覽選單" className="pl-icon dh-menu" onClick={() => open('menu')}>
@@ -481,23 +632,29 @@ export function LiveHome({
         </div>
         <div className="dh-lead">
           <section className="dh-launch" aria-label="這一輪的媒體">
-            {invite && (
-              <p role="status">{validInvite ? '朋友邀請的媒體名單' : '邀請名單已失效，以下為建議名單'}</p>
+            {invite && <p role="status">{validInvite ? '朋友邀請的媒體名單' : '邀請名單已失效'}</p>}
+            {ids.length ? (
+              <Deck ids={ids} done={done} play={(id) => start(tier, id, ids)} />
+            ) : (
+              <p role="status">暫無精選名單，請自選媒體</p>
             )}
-            <div className="dh-deck" aria-hidden>
-              {ids.slice(0, roundSize).map((id) => (
-                <div key={id}>
-                  <Mark item={media.find((m) => m.id === id)!} />
-                </div>
-              ))}
-              {ids.length > roundSize && <b>+{ids.length - roundSize}</b>}
-            </div>
             <div className="dh-actions">
-              <button className="dh-play" onClick={() => start(tier, undefined, validInvite)}>
-                {complete ? '本輪結果' : roundIds ? '繼續玩' : '開始玩'}
-                <small>{count ? '已評 ' + count + ' / ' + ids.length : ids.length + ' 家'}</small>
-                <ArrowRight aria-hidden size={21} />
-              </button>
+              {!!ids.length && (
+                <button className="dh-play" onClick={() => start(tier, undefined, validInvite)}>
+                  {complete ? '本輪結果' : roundIds ? '繼續玩' : '開始玩'}
+                  <small>
+                    {count || complete ? (
+                      <>
+                        <span className="dh-count-label">已評 </span>
+                        {count}/{ids.length}
+                      </>
+                    ) : (
+                      ids.length + ' 家'
+                    )}
+                  </small>
+                  <ArrowRight aria-hidden size={21} />
+                </button>
+              )}
               <button className="dh-pick" onClick={() => open('pick')}>
                 <SlidersHorizontal size={17} aria-hidden />
                 自選媒體
@@ -507,24 +664,22 @@ export function LiveHome({
           <SummaryChart chart={chart} explain={guide} />
         </div>
         {!!chart.rows.length && (
-          <Comparisons key={chart.kind} chart={chart} rate={(id) => start(tier, id, [id])} />
+          <Comparisons key={chart.kind} chart={chart} done={done} rate={(id) => start(tier, id, [id])} />
         )}
         {!tier && <ReferencePocket rate={(id) => start(false, id, [id])} />}
         <section className="dh-directory" ref={directory}>
           <div className="pl-row">
             <h2>
-              挑一家評 <small>{media.length} 家</small>
+              挑一家評{' '}
+              <small>
+                {featured.length ? '精選 ' : ''}
+                {directoryMedia.length} 家
+              </small>
             </h2>
-            <SearchBox
-              value={query}
-              onChange={(v) => {
-                search(v)
-                expand(12)
-              }}
-            />
+            <SearchBox value={query} onChange={search} />
           </div>
           <div className="dh-grid">
-            {matches.slice(0, limit).map((item) => (
+            {matches.map((item) => (
               <button
                 key={item.id}
                 aria-label={item.name + (done(item.id) ? '，已評' : '')}
@@ -537,11 +692,6 @@ export function LiveHome({
             ))}
           </div>
           {!matches.length && <p role="status">找不到符合的媒體</p>}
-          {matches.length > limit && (
-            <button className="pl-link dh-more" onClick={() => expand(limit + 12)}>
-              更多媒體 <ChevronDown size={16} />
-            </button>
-          )}
         </section>
       </main>
       <footer className="dh-footer">
@@ -555,13 +705,7 @@ export function LiveHome({
               <CircleHelp size={15} />
               資料來源與計算方式
             </button>
-            <button onClick={manage}>提交與撤回</button>
-            <a href="/previous/#/history" {...external}>
-              帳號與紀錄
-            </a>
-            <a href="/previous/#/withdraw" {...external}>
-              舊版撤回
-            </a>
+            <button onClick={manage}>帳號、提交與撤回</button>
           </nav>
           <div className="dh-tools">
             <InstallApp />
@@ -586,15 +730,21 @@ export function LiveHome({
             </nav>
           )}
           {panel === 'pick' && (
-            <Pick
-              ids={roundIds ?? validInvite ?? []}
-              done={done}
-              start={(picked) => start(tier, undefined, picked)}
-            />
+            <Pick ids={ids} done={done} start={(picked) => start(tier, undefined, picked)} />
           )}
           {panel === 'guide' && <Guide manage={manage} sources={sources} />}
           {panel === 'sources' && <Sources />}
-          {panel === 'manage' && <Management {...drafts} />}
+          {panel === 'manage' && (
+            <>
+              {complete && count > 0 && (
+                <button className="pl-btn dh-current" onClick={() => start(tier)}>
+                  <Images size={18} aria-hidden /> 本輪圖卡 · {tier ? '從夯到拉' : '媒體立場'}{' '}
+                  <ArrowRight size={17} aria-hidden />
+                </button>
+              )}
+              <Management {...drafts} active={tier ? 'tier' : 'scale'} />
+            </>
+          )}
         </Surface>
       )}
     </div>

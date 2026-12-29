@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
 
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL })
-const url = pathToFileURL('private/play/index.html').href
+const url = pathToFileURL(process.argv[2] ?? 'private/play/index.html').href
 try {
   for (const width of [320, 390, 430, 728]) {
     const page = await browser.newPage({
@@ -639,10 +639,21 @@ try {
       for (const key of ['Enter', 'Space']) {
         const skipAction = page.getByRole('button', { name: '不熟略過' })
         await skipAction.focus()
+        // A busy test runner can pause between two keyboard.press calls
+        // longer than the guard. Send trusted key events 80ms apart.
+        const fields = key === 'Enter'
+          ? { key, code: key, text: '\r', windowsVirtualKeyCode: 13 }
+          : { key: ' ', code: key, text: ' ', windowsVirtualKeyCode: 32 }
+        await page.waitForTimeout(900)
+        const start = Date.now() / 1000 - 0.8
         for (let i = 1; i <= 3; i++) {
-          if (i > 1) await page.waitForTimeout(280)
-          await page.keyboard.press(key)
-          await page.keyboard.press(key)
+          for (const offset of [0, 0.08]) {
+            const timestamp = start + (i - 1) * 0.32 + offset
+            await touch.send('Input.dispatchKeyEvent', { ...fields, type: 'keyDown', timestamp })
+            await touch.send('Input.dispatchKeyEvent', {
+              ...fields, text: '', type: 'keyUp', timestamp: timestamp + 0.035,
+            })
+          }
           await pending(i + 1, 0)
           assert.match(await el('.slide-scope').innerText(), /連點只算一次/)
           assert.ok((await el('.pl-progress').getAttribute('aria-label'))?.includes('略過 ' + i + '，'))
@@ -788,11 +799,33 @@ try {
       await pending(2, 1)
       await tap('.pl-feedback .pl-link')
       await pending(1, 0)
-      await el('.slide-scale button').nth(1).dblclick({ delay: 40 })
+      // Give the browser the actual event times. The test runner can be
+      // descheduled for longer than the tap guard between down and up.
+      const same = (await el('.slide-scale button').nth(1).boundingBox())!
+      const burst = Date.now() / 1000 - 0.2
+      const pointer = { x: same.x + same.width / 2, y: same.y + same.height / 2 }
+      for (const clickCount of [1, 2]) {
+        const timestamp = burst + 0.08 * (clickCount - 1)
+        const mouse = { ...pointer, button: 'left' as const, clickCount }
+        await touch.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed', timestamp })
+        await touch.send('Input.dispatchMouseEvent', {
+          ...mouse,
+          type: 'mouseReleased',
+          timestamp: timestamp + 0.04,
+        })
+      }
       await pending(2, 1)
       // A double tap may straddle the transition. A deliberate later tap still works.
-      const same = (await el('.slide-scale button').nth(1).boundingBox())!
-      await page.touchscreen.tap(same.x + same.width / 2, same.y + same.height / 2)
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        timestamp: burst + 0.16,
+        touchPoints: [pointer],
+      })
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        timestamp: burst + 0.18,
+        touchPoints: [],
+      })
       await pending(2, 1)
       await page.waitForTimeout(450)
       await el('.slide-scale button').nth(1).tap()
@@ -1390,7 +1423,7 @@ try {
     )
     assert.ok(
       await signature.evaluate((input) => {
-        const hint = document.getElementById('sp-signature-privacy')!
+        const hint = document.getElementById(input.getAttribute('aria-describedby')!)!
         const focus = getComputedStyle(input)
         return (
           hint.getBoundingClientRect().top - input.getBoundingClientRect().bottom >=
@@ -1505,24 +1538,31 @@ try {
     await rendered()
     await format(2)
     assert.deepEqual(await dimensions(), [1200, 1152])
-    // This ballot puts a single outlet in the first band. Its left inset
-    // must show the same gradient as the space beyond its bounding box.
-    const hasNoPlate = (x: number, y: number) =>
+    // The first band contains SETN alone. Compare both gutters and the gaps
+    // between letters with the same scanline outside the logo. Empty output
+    // must fail too. The compact icon has an opaque background of its own.
+    const hasNoPlate = (wordmark: boolean) =>
       image.evaluate(
-        (e, [x, y]) => {
+        (e, wordmark) => {
           const ctx = (e as HTMLCanvasElement).getContext('2d')!
-          const pixel = (at: number) => ctx.getImageData(at, y, 1, 1).data.join(',')
-          return pixel(x) === pixel(270)
+          const row = ctx.getImageData(0, wordmark ? 334 : 343, 1200, 1)
+          const pixels = new Uint32Array(row.data.buffer)
+          const band = pixels[270]
+          const inset = wordmark ? 300 : 546
+          if (pixels[inset] !== band || pixels[1200 - inset] !== band) return false
+          const inside = pixels.slice(inset + 8, 1200 - inset - 8)
+          const ink = inside.filter((pixel) => pixel !== band).length
+          return ink > inside.length / 4 && (!wordmark || ink < inside.length * 0.9)
         },
-        [x, y],
+        wordmark,
       )
-    assert.ok(await hasNoPlate(410, 334))
+    assert.ok(await hasNoPlate(true))
     const original = await snapshot()
     await compact.tap()
     await rendered()
     assert.equal(await el('.sp-choice button[aria-pressed=true]').count(), 0)
     assert.ok((await snapshot()) !== original)
-    assert.ok(await hasNoPlate(546, 343))
+    assert.ok(await hasNoPlate(false))
     await mark.tap()
     await rendered()
     assert.equal(await el('.sp-choice button[aria-pressed=true]').count(), 1)

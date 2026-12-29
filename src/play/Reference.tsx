@@ -164,7 +164,17 @@ function Story({
   return (
     <article className="rp-story" data-lead={lead}>
       <a className="pl-article" data-photo={!!picture} href={a.url} {...external}>
-        {picture && <img className="rp-photo" alt="" src={picture} onError={() => fail(true)} />}
+        {picture && (
+          <img
+            className="rp-photo"
+            alt=""
+            src={picture}
+            onError={() => fail(true)}
+            onLoad={({ currentTarget: img }) => {
+              img.toggleAttribute('data-small', img.naturalWidth < 320)
+            }}
+          />
+        )}
         <span className="rp-copy">
           <small>
             {stamp(a.publishedAt)} {a.datePending ? '收錄' : '刊登'}
@@ -239,11 +249,14 @@ function Story({
     </article>
   )
 }
-function useSource(item: Media, period: string) {
+function useSource(item: Media, period: string, preview = false) {
   const { id } = item
   const row = bundle.rows.find((row) => row.id === id)!
   const source = production ? liveReports(row) : snapshot
-  const state = useSyncExternalStore(source.subscribe, source.status)
+  const state = useSyncExternalStore(
+    preview && 'preview' in source ? source.preview : source.subscribe,
+    source.status,
+  )
   const eligible = (source: typeof row.politics) =>
     inPeriod(source, period)
       .filter((a) => inScope(item, a))
@@ -305,7 +318,7 @@ function selectReports(id: string, items: Article[], filter: string, period: str
 
 // The preview and report sheet subscribe to the same outlet and ordering.
 export function ReportMark({ item, period }: { item: Media; period: string }) {
-  const source = useSource(item, period)
+  const source = useSource(item, period, true)
   const q = source.initial()
   const data = source.cached(q)
   const articles = selectReports(item.id, source.eligible(data), q, period)
@@ -317,10 +330,14 @@ function ReportPhotos({ articles }: { articles: Article[] }) {
   const photos = articles.filter((a) => a.thumbnail && !broken.includes(a.url)).slice(0, 2)
   return photos.length ? (
     <span className="rp-mark" aria-hidden>
+      {production && <Newspaper size={16} />}
       {photos.map((a) => (
         <img
           key={a.url}
           src={a.thumbnail}
+          onLoad={(e) => {
+            e.currentTarget.dataset.ready = 'true'
+          }}
           alt=""
           draggable={false}
           onError={() => fail((previous) => [...previous, a.url])}
@@ -647,7 +664,11 @@ function ReportSheet({
         {(loading || failed) && (
           <div role="status" className="rp-fetch">
             {loading ? (
-              articles.length ? '正在更新報導…' : '正在讀取報導…'
+              articles.length ? (
+                '正在更新報導…'
+              ) : (
+                '正在讀取報導…'
+              )
             ) : (
               <>
                 <span>{articles.length ? '暫時無法更新，仍顯示上次的報導。' : '暫時無法取得報導。'}</span>
@@ -670,9 +691,7 @@ function ReportSheet({
             />
           ))}
         </div>
-        {!articles.length && !pending && (
-          <p className="rp-empty">{emptyMessage()}</p>
-        )}
+        {!articles.length && !pending && <p className="rp-empty">{emptyMessage()}</p>}
         {!!articles.length &&
           skip &&
           !articles.some(

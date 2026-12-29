@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { UsersRound, X } from 'lucide-react'
+import { ChartColumn, ChevronDown, UsersRound, X } from 'lucide-react'
 import type { WindowInfo } from '../community/types'
 import { observationPeriod } from '../model'
 import { FriendResults, comparePrivacy, type Drafts } from './FriendResults'
@@ -7,7 +7,7 @@ import { Logo, matchesMedia, media } from './Logo'
 import { labels as scaleLabels, type Ratings as ScaleRatings } from './scale'
 import { tierColors, tierLabels } from './tierPoster'
 import { useSheetBack } from './useSheetBack'
-import { LiveSubmission } from './LiveSubmission'
+import { LiveSubmission, draftRatings } from './LiveSubmission'
 import './TierPublic.css'
 
 type Ratings = Record<string, number>
@@ -517,28 +517,72 @@ function PrototypeCommunity(props: CommunityProps) {
   )
 }
 
-function CommunityDetails(props: CommunityProps) {
-  const [open, toggle] = useState(false)
+function CommunityDetails({
+  manage,
+  expanded,
+  ...props
+}: CommunityProps & { manage?: boolean; expanded?: boolean }) {
+  const [open, toggle] = useState(!!expanded)
+  // Only after sign-in do we know which votes are new.
+  const count =
+    import.meta.env.MODE === 'production-play' && !manage
+      ? Object.keys(draftRatings(props.ratings)).length
+      : 0
   return (
     <details
       className="pl-detail tp-community"
+      open={open}
       data-scope={props.scope}
+      name={manage ? 'my-ratings' : undefined}
+      data-join={count > 0 || undefined}
       onToggle={(event) => {
         if (event.target === event.currentTarget) toggle(event.currentTarget.open)
       }}
     >
-      <summary>{surveys[props.scope].title}</summary>
+      <summary>
+        {count > 0 ? (
+          <>
+            <ChartColumn size={19} aria-hidden />
+            加入統計
+            <ChevronDown size={18} aria-hidden />
+          </>
+        ) : manage && import.meta.env.MODE === 'production-play' ? (
+          (props.scope === 'tier' ? '從夯到拉' : '媒體立場') + ' · 評分與圖卡'
+        ) : (
+          surveys[props.scope].title
+        )}
+      </summary>
       {open && <Community {...props} />}
     </details>
   )
 }
 
-export function ScalePublic({ answers, period }: { answers: ScaleRatings; period: string }) {
-  return <CommunityDetails scope="scale" ratings={answers} period={period} />
+export function ScalePublic({
+  answers,
+  period,
+  manage,
+  expanded,
+}: {
+  answers: ScaleRatings
+  period: string
+  manage?: boolean
+  expanded?: boolean
+}) {
+  return (
+    <CommunityDetails expanded={expanded} scope="scale" ratings={answers} period={period} manage={manage} />
+  )
 }
 
-export function TierCommunity({ ratings }: { ratings: Ratings }) {
-  return <CommunityDetails scope="tier" ratings={ratings} />
+export function TierCommunity({
+  ratings,
+  manage,
+  expanded,
+}: {
+  ratings: Ratings
+  manage?: boolean
+  expanded?: boolean
+}) {
+  return <CommunityDetails expanded={expanded} scope="tier" ratings={ratings} manage={manage} />
 }
 
 export default function TierPublic({ ratings, ...drafts }: Drafts) {
