@@ -1,3 +1,4 @@
+import { loadCoverage } from './attachCoverage.ts'
 import { loadLogos } from './playLogos.ts'
 import { posterData } from './posterData.ts'
 import { fullRounds } from './fullText.ts'
@@ -50,6 +51,7 @@ export function playData() {
     }
   }
   if (process.env.LEAN_REQUIRE_AI === '1' && !bundle.rounds.length) throw Error('缺少有效的 AI 加題。')
+  loadCoverage(bundle)
   // Ease into the first question before asking readers to distinguish
   // a portal's own stories from syndicated coverage. Keep the chart ranking intact.
   if (bundle.ranked.length >= 4 && bundle.rows[0]?.id === 'yahoo') {

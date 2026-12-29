@@ -47,7 +47,7 @@ export function resolvePlan(bundle: Bundle, plan: Plan, now: number) {
   return { selection, title: prepare(selection, now, 'title') }
 }
 type Item = ReturnType<typeof resolvePlan>['selection']['items'][number]
-export function checkedBody(item: Item, raw: unknown, now: number) {
+export function checkedBody(item: Pick<Item, 'tagId' | 'source' | 'url' | 'excerpt' | 'publishedAt'>, raw: unknown, now: number) {
   const { article, content } = raw as { article: Record<string, unknown>; content: Record<string, unknown> }
   const expiresAt = Date.parse(String(content?.expiresAt))
   if (

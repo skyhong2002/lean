@@ -5,13 +5,13 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent } fr
 import {
   ArrowLeft,
   ArrowRight,
-  MoreHorizontal,
+  CircleHelp,
+  UsersRound,
   Pencil,
   LockKeyhole,
   GalleryHorizontalEnd,
   Layers,
   Search,
-  Images,
   Sparkles,
   Undo2,
   X,
@@ -22,11 +22,30 @@ import { bundle, Logo, matchesMedia, media } from './Logo'
 import SlideCard from './SlideCard'
 import ScaleBoard from './ScaleBoard'
 import ScaleShare from './ScaleShare'
+import {
+  CompareReturn,
+  FriendClose,
+  PosterReturn,
+  cancelCardSwap,
+  comparePrivacy,
+  hasComparison,
+  localComparison,
+  resumeCard,
+  openComparison,
+  outsideSheet,
+} from './FriendResults'
 import { scalePoster, type PosterFormat, type PosterTheme } from './scalePoster'
 import { spectrum } from './posterTraffic'
-import { labels, type Ratings, type Point } from './scale'
+import { labels, pickerKey, focusPicker, type Ratings, type Point } from './scale'
 import AiRoundPanel from './AiRoundPanel'
 import { Reference } from './Reference'
+import TierList, { TierPreview, useTierDraft } from './TierList'
+import './Report.css'
+import { LiveHome, MissingDeck } from './LiveHome'
+import { LiveAccount } from './LiveAccount'
+import { ScalePublic, TierCommunity } from './TierPublic'
+
+const production = import.meta.env.MODE === 'production-play'
 const shortNames: Record<string, string> = {
   NOWnews今日新聞: 'NOWnews',
   Yahoo新聞: 'Yahoo',
@@ -59,91 +78,156 @@ const shortNames: Record<string, string> = {
 const boards = [SlideCard, ScaleBoard]
 const get = (id: string) => media.find((m) => m.id === id)!
 const period = observationPeriod()
-type Panel = 'privacy' | 'preview' | 'ai' | 'help' | 'news' | 'list' | 'result'
+type Panel = 'preview' | 'ai' | 'help' | 'news' | 'list' | 'result' | 'friends'
 const titles = {
-  privacy: '這次的答案',
-  preview: '圖卡版型',
+  preview: '分享圖卡示意',
   ai: 'AI 加題',
-  help: '怎麼玩？',
+  help: '玩法與匿名說明',
   news: '報導',
   list: '挑一家媒體',
   result: '預覽圖卡',
+  friends: '預覽圖卡',
 }
 
 function Sheet({
   close,
+  onCancel,
   title,
   resume,
+  complete,
+  hasDraftCard,
+  canPreview,
+  otherPoster,
+  backToCompare,
+  startComparing,
   children,
 }: {
   close: () => void
+  onCancel: () => void
   title: string
-  resume?: boolean
+  resume?: (card: string) => void
+  complete?: boolean
+  hasDraftCard?: boolean
+  canPreview?: boolean
+  otherPoster?: ReactNode
+  backToCompare?: boolean
+  startComparing?: boolean
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [warning, warn] = useState('')
-  function dismissPreview() {
+  const [warning, warn] = useState<{ text: string; continuing: boolean }>()
+  const [comparing, setComparing] = useState(false)
+  const heading = comparing ? '比對文字卡' : title
+  const canKeepCard = !!resume && (localComparison || otherPoster === undefined)
+  const canFold = comparing && canKeepCard
+  const [seenPoster, setSeenPoster] = useState(!startComparing)
+  const [hasCard, rememberCard] = useState(!!hasDraftCard)
+  function finish(continuing: boolean) {
+    if (!continuing || !resume) return close()
+    const field = dialog.current?.querySelector<HTMLTextAreaElement>('#sp-pasted[aria-invalid=false]')
+    resume(field?.value ?? '')
+  }
+  function dismissPreview(backdrop = false, continuing = false) {
     const sheet = dialog.current
-    // Keep typed content until the reader confirms leaving the sheet.
+    // A deliberate close discards the paste in either view. Protect a
+    // hidden comparison on an accidental tap outside the preview. Native
+    // details.open changes before its asynchronous toggle event.
     if (sheet && title === titles.result) {
       const fields = []
-      if (sheet.querySelector<HTMLInputElement>('.sp-author input')?.value) fields.push('署名')
-      if (sheet.querySelector<HTMLTextAreaElement>('#sp-pasted')?.value) fields.push('比對文字')
+      if (sheet.querySelector<HTMLInputElement>('.sp-author input:not([data-exported=true])')?.value)
+        fields.push('署名')
+      if (backdrop && sheet.querySelector('.sp-friends:not([open]) .friend-reset')) fields.push('比對文字')
       if (fields.length) {
-        warn('離開將清除' + fields.join('與'))
-        sheet.querySelector<HTMLButtonElement>('.pl-head button')?.focus({ preventScroll: true })
+        warn({ text: '離開將清除' + fields.join('與'), continuing })
+        requestAnimationFrame(() =>
+          sheet.querySelector<HTMLButtonElement>('.pl-head .pl-resume')?.focus({ preventScroll: true }),
+        )
         return
       }
     }
-    close()
+    finish(continuing)
   }
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
     el.scrollTop = 0
-    return () => el.close()
+    focusPicker(el)
+    function showMode(e: Event) {
+      const section = e.target
+      if (section instanceof HTMLDetailsElement && section.matches('.sp-friends')) {
+        setComparing(section.open)
+        if (!section.open) setSeenPoster(true)
+        rememberCard(!section.open && hasComparison(section))
+      }
+    }
+    el.addEventListener('toggle', showMode, true)
+    return () => {
+      el.removeEventListener('toggle', showMode, true)
+      el.close()
+    }
   }, [])
   return (
     <dialog
       ref={dialog}
-      aria-label={title}
+      aria-label={heading}
       onCancel={(event) => {
         event.preventDefault()
-        dismissPreview()
+        onCancel()
+        if (cancelCardSwap(event.currentTarget)) return
+        if (warning) finish(warning.continuing)
+        else dismissPreview(false, canKeepCard && openComparison(event.currentTarget))
       }}
       onClick={(event) => {
-        if (event.target !== dialog.current) return
-        const r = dialog.current.getBoundingClientRect()
-        if (
-          event.clientY < r.top ||
-          event.clientY > r.bottom ||
-          event.clientX < r.left ||
-          event.clientX > r.right
-        )
-          dismissPreview()
+        if (!outsideSheet(event) || cancelCardSwap(event.currentTarget)) return
+        // Tapping the backdrop must never discard a valid comparison.
+        if (openComparison(event.currentTarget)) {
+          if (canKeepCard) dismissPreview(false, true)
+          return
+        }
+        dismissPreview(true)
       }}
     >
       <div className="pl-row pl-head">
         <b>
-          {title}
+          {heading}
           {title === titles.result && (
             <small className="pl-caption" role="status">
-              {warning || '兩側為所選媒體的流量占比'}
+              {warning?.text ||
+                (comparing ? (
+                  <span className="friend-privacy">{canFold ? '朋友卡僅存本頁' : comparePrivacy}</span>
+                ) : hasCard ? (
+                  resume ? (
+                    '續填保留朋友卡'
+                  ) : (
+                    '離開將清除比對文字'
+                  )
+                ) : (
+                  '兩側為所選媒體的流量占比'
+                ))}
             </small>
           )}
         </b>
-        {resume || warning ? (
+        {comparing &&
+          !warning &&
+          (otherPoster !== undefined ? otherPoster : canPreview && <PosterReturn seen={seenPoster} />)}
+        {title === titles.result && !comparing && hasCard && <CompareReturn />}
+        {backToCompare || (resume && !comparing && (!complete || hasCard)) || warning ? (
           <button
             className="pl-link pl-resume"
-            onClick={warning ? close : dismissPreview}
+            onClick={() => (warning ? finish(warning.continuing) : dismissPreview(false, !!resume))}
             data-confirm={!!warning}
-            onBlur={() => warn('')}
+            onBlur={() => warn(undefined)}
           >
-            <ArrowLeft size={16} aria-hidden /> {warning ? '確認離開' : '繼續填寫'}
+            {!hasCard && <ArrowLeft size={16} aria-hidden />}{' '}
+            {warning ? '確認離開' : backToCompare ? '回比對' : '繼續填寫'}
           </button>
+        ) : comparing ? (
+          <FriendClose
+            close={() => dismissPreview()}
+            fold={canFold ? () => dismissPreview(false, true) : undefined}
+          />
         ) : (
-          <button aria-label="關閉" onClick={dismissPreview}>
+          <button aria-label="關閉" onClick={() => dismissPreview()}>
             <X size={22} />
           </button>
         )}
@@ -156,7 +240,9 @@ function List({
   answers,
   jump,
   skippedOnly,
+  current,
 }: {
+  current?: string
   answers: Ratings
   skippedOnly: boolean
   jump: (id: string) => void
@@ -179,6 +265,7 @@ function List({
         type="search"
         placeholder="搜尋名稱或簡稱"
         aria-label="搜尋媒體"
+        onKeyDown={pickerKey}
         value={q}
         onChange={(e) => search(e.target.value)}
       />
@@ -210,7 +297,13 @@ function List({
         </div>
       )}
       {visible.map((m) => (
-        <button className="pl-pick" key={m.id} onClick={() => jump(m.id)}>
+        <button
+          className="pl-pick"
+          key={m.id}
+          aria-current={current === m.id ? 'true' : undefined}
+          onKeyDown={pickerKey}
+          onClick={() => jump(m.id)}
+        >
           <Logo media={m} size={33} />
           <b>{m.name}</b>
           <small>{describe(answers[m.id])}</small>
@@ -242,6 +335,57 @@ function exclude(scope: Selection, key: string) {
     previous: scope.previous.filter((id) => id !== key),
   }
 }
+type DraftTarget = '立場' | '評價' | '全部'
+function ClearDrafts({
+  current,
+  hasScale,
+  hasTier,
+  clear,
+}: {
+  current: '立場' | '評價'
+  hasScale: boolean
+  hasTier: boolean
+  clear: (target: DraftTarget) => void
+}) {
+  const [confirm, ask] = useState<DraftTarget>()
+  const askedAt = useRef(0)
+  const button = (target: DraftTarget) => (
+    <button
+      className="pl-btn"
+      aria-describedby={confirm === target ? 'pl-erase-warning' : undefined}
+      disabled={!hasScale && !hasTier}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault()
+      }}
+      onClick={(event) => {
+        if (confirm !== target) {
+          askedAt.current = event.timeStamp
+          ask(target)
+        } else if (!event.detail || event.timeStamp - askedAt.current >= 250) {
+          clear(target)
+        }
+      }}
+    >
+      {confirm === target
+        ? '確定清除' + (target === '全部' ? '兩份' : target) + '草稿？'
+        : '清除' + target + '草稿'}
+    </button>
+  )
+  return (
+    <div className="pl-row pl-reset">
+      {hasScale && button('立場')}
+      {hasTier && button('評價')}
+      {hasScale && hasTier && button('全部')}
+      {!hasScale && !hasTier && button(current)}
+      {confirm && (
+        <small id="pl-erase-warning" role="status">
+          清除後無法復原
+        </small>
+      )}
+    </div>
+  )
+}
+
 function Play() {
   const sheetTap = useRef<{ x: number; y: number; time: number; picked: boolean } | undefined>(undefined)
   const pressedOutside = useRef(false)
@@ -274,12 +418,18 @@ function Play() {
       return
     }
     const last = sheetTap.current
-    if (!last || (event.type === 'click' && !event.detail)) return
+    if (!last) return
+    // A keyboard action between clicks ends the previous pointer sequence.
+    if (event.type === 'click' && !event.detail) {
+      sheetTap.current = undefined
+      return
+    }
     // A picker row can sit directly above the newly selected outlet's
     // reports. Allow a quick lookup but keep the full guard on all edits.
     const lookup = last.picked && event.target instanceof Element && event.target.closest('.slide-news')
     if (
-      performance.now() - last.time < (lookup ? 165 : 330) &&
+      !lookup &&
+      performance.now() - last.time < 330 &&
       Math.hypot(event.clientX - last.x, event.clientY - last.y) <= 24
     ) {
       event.preventDefault()
@@ -295,6 +445,7 @@ function Play() {
   // Remember the whole pool as it was at the last explicit selection,
   // so a previously excluded outlet is never suggested as a new answer.
   const [scope, setScope] = useState<Selection>()
+  const [draftCard, holdCard] = useState<ReturnType<typeof resumeCard>>()
   const selection = scope?.ids
   const [format, setFormat] = useState<PosterFormat>('4:5')
   const [logos, setLogos] = useState(true)
@@ -308,10 +459,37 @@ function Play() {
   const [round, pickRound] = useState<number>()
   const rounds = bundle.rounds ?? []
   const [panel, open] = useState<Panel | undefined>(() =>
-    location.hash === '#ai' || document.documentElement.hasAttribute('data-open-ai') ? 'ai' : undefined,
+    !production && (location.hash === '#ai' || document.documentElement.hasAttribute('data-open-ai')) ? 'ai' : undefined,
   )
   const [subject, focus] = useState(id)
-  const [confirm, ask] = useState(false)
+  const [home, showHome] = useState(() => production && !['#tier', '#play', '#board'].includes(location.hash) && !location.pathname.startsWith('/play/'))
+  const [fromTierHome, rememberTierHome] = useState(false)
+  const tierDraft = useTierDraft()
+  const [tier, setTier] = useState(
+    () => location.hash === '#tier' || document.documentElement.hasAttribute('data-open-tier'),
+  )
+  const { ratings: ranking } = tierDraft
+  const [desktop, setDesktop] = useState(
+    () => matchMedia('(min-width: 960px) and (min-height: 600px)').matches,
+  )
+  const [showSide, toggleSide] = useState(true)
+  const paired = mode === 0 && desktop && !tier
+  useLayoutEffect(() => {
+    const wide = matchMedia('(min-width: 960px) and (min-height: 600px)')
+    const size = () => setDesktop(wide.matches)
+    wide.addEventListener('change', size)
+    return () => wide.removeEventListener('change', size)
+  }, [])
+  function changeTier(on: boolean) {
+    setTier(on)
+    window.scrollTo(0, 0)
+    if (!on && !home)
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLButtonElement>('.pl-top .pl-tier, .pl-top .pl-icon')
+          ?.focus({ preventScroll: true }),
+      )
+  }
   const [reverted, setReverted] = useState<{ name: string; status: string }>()
   const [{ answers, history }, update] = useState<{ answers: Ratings; history: Change[] }>({
     answers: {},
@@ -323,7 +501,7 @@ function Play() {
     const action = interaction.current
     if (!action) return
     interaction.current = false
-    if (panel) return
+    if (panel || tier) return
     if (action === 'pointer') {
       // Keep keyboard navigation ready without drawing a focus ring after a swipe.
       const options = { preventScroll: true, focusVisible: false }
@@ -354,9 +532,13 @@ function Play() {
   const Board = boards[mode]
   const OtherMode = mode ? GalleryHorizontalEnd : Layers
   const close = () => {
+    if (panel === 'friends' || panel === 'result') holdCard(undefined)
     pickRound(undefined)
     open(undefined)
-    ask(false)
+  }
+  function continueWriting(text: string) {
+    holdCard(resumeCard(text, period, false))
+    open(undefined)
   }
   // Switching the menu to the board replaces that layer. A sheet on
   // the board adds another step, so Back never skips over the board.
@@ -366,8 +548,41 @@ function Play() {
     sheetTap.current = undefined
     close()
   }
-  useSheetBack(mode === 1 || !!panel, mode === 1 ? () => switchTo(0) : backFromPanel)
+  function dashboard() {
+    setTier(false)
+    showHome(true)
+    window.scrollTo(0, 0)
+  }
+  useSheetBack(production && !home, dashboard)
+  useSheetBack(tier && !fromTierHome, () => changeTier(false))
+  // Advancing only makes sense after a rating on the board. Opening and
+  // closing it, undoing, or explicitly picking an outlet must preserve the edit.
+  const boardPick = useRef<number | undefined>(undefined)
+  function resumeCards() {
+    switchTo(0)
+    const advance = boardPick.current === jumpId
+    boardPick.current = undefined
+    if (!advance || answers[id] === undefined) return
+    const i = media.findIndex((m) => m.id === id)
+    const pending = [...media.slice(i + 1), ...media.slice(0, i)].find((m) => answers[m.id] === undefined)
+    if (pending) select(pending.id)
+  }
+  function finishBoard() {
+    const completed = seenAll && boardPick.current === jumpId
+    close()
+    resumeCards()
+    if (completed) open(answered.length ? 'result' : 'list')
+  }
+  function selectOnBoard(key: string) {
+    boardPick.current = jumpId
+    select(key)
+  }
+  // The rating game replaces the board in history while it is visible.
+  useSheetBack(!tier && (mode === 1 || !!panel), mode === 1 ? resumeCards : backFromPanel)
   useSheetBack(mode === 1 && !!panel, backFromPanel)
+  const [cross, setCross] = useState(false)
+  const [showOther, viewOther] = useState(false)
+  useSheetBack(showOther, () => viewOther(false))
   function rate(key: string, value: Ratings[string]) {
     undoAfter.current = -Infinity
     setReverted(undefined)
@@ -383,9 +598,9 @@ function Play() {
     if (event.detail && event.timeStamp < undoAfter.current) return
     const last = history.at(-1)
     if (!last) return
-    // Give a restored answer a little extra protection against being erased.
-    // Ordinary backtracking should keep pace with consecutive answers.
-    undoAfter.current = event.timeStamp + (last.before === undefined ? 165 : 480)
+    // Keep a rapid double tap from erasing a restored answer, while
+    // allowing a deliberate tap on the newly labelled removal action.
+    undoAfter.current = event.timeStamp + (last.before === undefined ? 165 : 140)
     // Going back through a clear still belongs to the original edit session,
     // even when the user jumped into the middle of the roster.
     const back = resume ?? id
@@ -419,7 +634,21 @@ function Play() {
     else open('list')
   }
   const item = get(subject)
-  const recent = history.at(-1)?.id
+  const lastChange = history.at(-1)
+  const recent = lastChange?.id
+  const undoRemovesAnswer =
+    !!reverted &&
+    mode === 0 &&
+    recent === id &&
+    typeof answers[id] === 'number' &&
+    lastChange?.before === undefined
+  const undoLabel = !reverted
+    ? '撤銷'
+    : !undoRemovesAnswer
+      ? '再撤一步'
+      : selection?.includes(id)
+        ? '撤答並移出'
+        : '撤掉此答'
   const seenAll = answered.length + skipped.length === media.length
   const fillingSkipped = mode === 0 && seenAll && answers[id] === 'skip'
   const feedback =
@@ -428,45 +657,84 @@ function Play() {
       (mode !== 0 ||
         fillingSkipped ||
         answers[id] === undefined ||
-        (recent === id && (seenAll || (!resume && history.at(-1)?.before !== undefined)))))
+        (recent === id && (seenAll || (!resume && lastChange?.before !== undefined)))))
   const first = answered.length === 0
+  // Explain the lifetime once when there is actually something to lose.
+  // Use the existing feedback space, never cover an answer or block play.
+  const begun = !first || Object.keys(ranking).length > 0
+  const [warned, setWarned] = useState(false)
+  useLayoutEffect(() => {
+    if (!begun || warned) return
+    const timer = window.setTimeout(() => setWarned(true), 2900)
+    return () => window.clearTimeout(timer)
+  }, [begun, warned])
+  const draftHint = begun && !warned ? '重整會清除草稿' : undefined
   const hasDraft = !first || skipped.length > 0
+  const hasTierDraft = tierDraft.skipped.size > 0 || Object.keys(ranking).length > 0
   useLayoutEffect(() => {
     if (hasDraft || history.length || !reverted) return
     const timer = window.setTimeout(() => setReverted(undefined), 1400)
     return () => window.clearTimeout(timer)
   }, [hasDraft, history.length, reverted])
   useLayoutEffect(() => {
-    if (!hasDraft) return
+    if (!hasDraft && !hasTierDraft) return
     function confirmLeaving(event: BeforeUnloadEvent) {
       event.preventDefault()
       event.returnValue = true
     }
     window.addEventListener('beforeunload', confirmLeaving)
     return () => window.removeEventListener('beforeunload', confirmLeaving)
-  }, [hasDraft])
+  }, [hasDraft, hasTierDraft])
   const revisit = !!(seenAll && skipped.length && mode === 0)
   const progress = revisit
     ? '待補 ' + skipped.length
     : seenAll
       ? '已看完'
       : !first
-        ? '已填 ' + answered.length
+        ? answered.length + '/' + media.length
         : skipped.length
           ? '略過 ' + skipped.length
-          : ''
+          : '0/' + media.length
+  const editing = mode === 0 && answers[id] !== undefined && !fillingSkipped
   const chosen = answered.filter((m) => !selection || selection.includes(m.id)).length
+  // Sample the latest distinct answers in the automatically selected poster.
+  // Keep the explicit scope message in its place for custom lists.
+  const fan = new Set<string>()
+  if (mode === 0 && !editing && !selection && logos && chosen) {
+    for (let n = history.length - 1; n >= 0 && fan.size < 5; n--) {
+      const key = history[n].id
+      if (typeof answers[key] === 'number') fan.add(key)
+    }
+  }
   const fixedAll = !!selection && chosen > 0 && chosen === answered.length
+  function jumpToMedia(key: string) {
+    remember(
+      mode === 0 && answers[key] !== undefined
+        ? (resume ?? (answers[id] === undefined ? id : undefined))
+        : undefined,
+    )
+    select(key)
+    setReverted(undefined)
+    locate((n) => n + 1)
+    if (panel) close()
+  }
   const picker = (
     <button
       className="pl-progress"
-      onClick={() => open('list')}
+      aria-pressed={paired ? !showSide : undefined}
+      onClick={() => {
+        if (!paired) return open('list')
+        toggleSide(false)
+        requestAnimationFrame(() => {
+          const search = document.querySelector<HTMLInputElement>('.pl-directory input')
+          if (search && matchMedia('(pointer: fine)').matches && !document.querySelector('dialog[open]')) {
+            search.focus()
+            search.select()
+          }
+        })
+      }}
       aria-label={
-        (seenAll || (first && skipped.length > 0)
-          ? '挑媒體 ' + progress + '，'
-          : !hasDraft && mode === 0
-            ? '挑媒體 ' + media.length + ' 家，'
-            : '挑媒體 ') +
+        (progress ? '挑媒體 ' + progress + '，' : '挑媒體，') +
         '已填 ' +
         answered.length +
         (first && skipped.length > 0 && !seenAll ? ' 家' : ' 家，略過 ' + skipped.length + ' 家') +
@@ -477,10 +745,9 @@ function Play() {
     >
       <Search size={17} aria-hidden />
       挑媒體
-      {progress && <small>{progress}</small>}
+      {!!progress && <small>{progress}</small>}
     </button>
   )
-  const editing = mode === 0 && answers[id] !== undefined && !fillingSkipped
   const pending = resume ?? media.find((m) => answers[m.id] === undefined)?.id
   const editLast = mode === 0 && recent && recent !== id && !reverted
   const displayed = editing ? id : !reverted && feedback ? recent : undefined
@@ -491,9 +758,7 @@ function Play() {
     !scope.ids.includes(displayed) &&
     (editing || !scope.pool.has(displayed) || scope.cleared?.has(displayed))
   const freshCount =
-    scope && excluded && !editing && !scope.pool.has(displayed)
-      ? answered.filter((m) => !scope.pool.has(m.id) && !scope.ids.includes(m.id)).length
-      : 0
+    scope && !editing ? answered.filter((m) => !scope.pool.has(m.id) && !scope.ids.includes(m.id)).length : 0
   const lastLabel =
     reverted ??
     (recent
@@ -511,19 +776,296 @@ function Play() {
       </span>
     </>
   )
+  const read = (key: string) => {
+    focus(key)
+    open('news')
+  }
+  function answerFriend(key: string, isTier: boolean, value: Point) {
+    // While the comparison is open, only a new reply can replace this
+    // undo action. Preserve the original edit and skipped-outlet positions.
+    if (isTier) {
+      tierDraft.place(key, value)
+      return () => {
+        tierDraft.change(ranking)
+        tierDraft.select(tierDraft.selected)
+        tierDraft.record(tierDraft.history)
+        tierDraft.announce(tierDraft.message)
+        tierDraft.skip(tierDraft.skipped)
+      }
+    }
+    rate(key, value)
+    if (typeof answers[key] !== 'number' && (id === key || resume === key)) {
+      const index = media.findIndex((m) => m.id === key)
+      const next = [...media.slice(index + 1), ...media.slice(0, index)].find(
+        (m) => answers[m.id] === undefined,
+      )
+      if (id === key) {
+        if (next) select(next.id)
+        remember(undefined)
+      } else remember(next?.id)
+    }
+    return () => {
+      update({ answers, history })
+      remember(resume)
+      select(id)
+      setReverted(reverted)
+      // The reader may have customized the poster since the reply.
+      if (typeof answers[key] !== 'number') {
+        setScope((current) =>
+          current && (current.ids.includes(key) || current.previous.includes(key))
+            ? exclude(current, key)
+            : current,
+        )
+      }
+    }
+  }
+  const sources = (
+    <details className="pl-detail">
+      <summary>資料來源與期間</summary>
+      <p>
+        報導參考期間 {period}。共 {media.length} 家。{bundle.month ? <>前 {bundle.ranked.length} 家依網站雷達{' '}
+        {bundle.month.slice(0, 4)} 年 {bundle.month.slice(4)} 月新聞榜選出。若榜首為
+        Yahoo，作答時排在第四家。</> : '目前無法取得網站雷達排行，依完整目錄作答。'}名單擷取於{' '}
+        {new Date(bundle.fetchedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}（台北）。
+      </p>
+      <p>
+        報導取自新文易數。近 28
+        天優先挑選議政相關報導，最多三篇，略過標為娛樂的文章。優先列出與他家標題不同、有同議題可對照的報導。自行搜尋可看最多五篇。
+      </p>
+      <p>圖示取自新文易數、有影及媒體官網，權利歸各權利人。{!production && '請勿轉傳試用檔。'}</p>
+    </details>
+  )
+  const [cleared, notifyClear] = useState<DraftTarget>()
+  useLayoutEffect(() => {
+    if (!cleared) return
+    const timer = setTimeout(() => notifyClear(undefined), 1750)
+    return () => clearTimeout(timer)
+  }, [cleared])
+  const clearedNotice = cleared && (
+    <span className="pl-cleared" role={tier ? undefined : 'status'}>
+      已清除{cleared}草稿
+    </span>
+  )
+  const clearDrafts = (dismiss: () => void) => (
+    <ClearDrafts
+      current={tier ? '評價' : '立場'}
+      hasScale={hasDraft || !!history.length || !!draftCard || !!tierDraft.friend?.cross}
+      hasTier={hasTierDraft || !!tierDraft.history.length || !!tierDraft.friend || !!draftCard?.cross}
+      clear={(target) => {
+        notifyClear(target)
+        if (target !== '評價' || draftCard?.cross) holdCard(undefined)
+        if (target !== '立場' || tierDraft.friend?.cross) tierDraft.holdFriend(undefined)
+        if (target !== '評價') {
+          remember(undefined)
+          setScope(undefined)
+          setReverted(undefined)
+          update({ answers: {}, history: [] })
+          select(media[0].id)
+        }
+        if (target !== '立場') {
+          tierDraft.change({})
+          tierDraft.select(undefined)
+          tierDraft.record([])
+          tierDraft.skip(new Set())
+        }
+        if (tier || target !== '立場') tierDraft.announce(tier ? '已清除' + target + '草稿' : '')
+        dismiss()
+      }}
+    />
+  )
+  const privacy = (
+    <>
+      <p>
+        立場已填 {answered.length} 家，略過 {skipped.length} 家。從夯到拉已評 {Object.keys(ranking).length}{' '}
+        家。草稿只留在本頁，不自動上傳。重整或關閉就會清除。
+      </p>
+      {(draftCard || tierDraft.friend) && (
+        <p>
+          續填中的朋友卡只留在本頁，清除對應的草稿時會一起移除。
+          {(draftCard?.cross || tierDraft.friend?.cross) && '跨玩法比對的卡，清除任一份草稿都會移除。'}
+        </p>
+      )}
+      <p>立場圖卡預設匿名，可挑選媒體。評價圖卡匿名，包含全部已評媒體。邀請連結不含答案和署名。</p>
+      {production && <LiveAccount />}
+      {location.protocol === 'https:' && <p>已自願提交的觀察或評價須另外撤回。</p>}
+    </>
+  )
+
+  const scaleCard = (
+    <ScaleShare
+      previewOnly={tier}
+      initialCard={tier ? undefined : draftCard?.text}
+      onCross={setCross}
+      ranking={ranking}
+      tierSkipped={tierDraft.skipped}
+      reply={answerFriend}
+      startComparing={panel === 'friends'}
+      remaining={!tier && seenAll ? (revisit ? skipped.length : 0) : undefined}
+      previousPool={scope?.pool}
+      cleared={scope?.cleared}
+      selection={selection}
+      retain={(ids, previous, action) => {
+        // Toggling a shortcut acknowledges only its own group.
+        // Reopening the preview must still offer the other group.
+        if (scope && Array.isArray(action)) {
+          const cleared = new Set(scope.cleared)
+          const pool = new Set(scope.pool)
+          for (const key of action) {
+            pool.add(key)
+            cleared.delete(key)
+          }
+          setScope({ ids, previous, pool, cleared })
+          return
+        }
+        // An immediate recheck from automatic mode also sends auto.
+        // An explicit subset stays fixed even when it covers all answers.
+        if (
+          action === 'auto' ||
+          (action === 'restore' && scope?.restoreAuto && ids.length === answered.length)
+        ) {
+          setScope(undefined)
+        } else {
+          setScope({
+            ids,
+            previous,
+            restoreAuto: !scope && !ids.length,
+            pool: new Set(answered.map((m) => m.id)),
+          })
+        }
+      }}
+      previous={scope?.previous ?? []}
+      ratings={answers}
+      period={period}
+      close={() => {
+        if (!seenAll) return close()
+        holdCard(undefined)
+        open('list')
+      }}
+      full={full}
+      setFull={setFull}
+      format={format}
+      setFormat={setFormat}
+      logos={logos}
+      setLogos={setLogos}
+      theme={theme}
+      setTheme={setTheme}
+    />
+  )
+  // Keep the comparison and its scroll position mounted when a pasted
+  // card is from the other game. Reuse that game's own export controls.
+  const otherPoster = !cross ? undefined : (tier ? answered.length : Object.keys(ranking).length) ? (
+    <button type="button" className="pl-link sp-back-card" onClick={() => viewOther(true)}>
+      {tier ? '看立場圖' : '看評價圖'}
+    </button>
+  ) : null
+  const otherSheet = showOther && (
+    <Sheet
+      backToCompare
+      close={() => viewOther(false)}
+      onCancel={() => {
+        sheetTap.current = undefined
+      }}
+      title={tier ? titles.result : '我的媒體評價'}
+    >
+      {tier ? scaleCard : <TierPreview ratings={ranking} />}
+    </Sheet>
+  )
+  if (home)
+    return <LiveHome initialTier={fromTierHome} answers={answers} period={period} ratings={ranking}
+      start={(toTier, key) => {
+        rememberTierHome(toTier)
+        if (key && toTier) tierDraft.select(key)
+        else if (key) jumpToMedia(key)
+        showHome(false)
+        toggleSide(true)
+        changeTier(toTier)
+      }} />
+  if (tier)
+    return (
+      <>
+        {clearedNotice}
+        <TierList
+          draftHint={draftHint}
+          onCross={setCross}
+          otherPoster={otherPoster}
+          privacy={(dismiss) => (
+            <>
+              <p>
+                評整家媒體，和政治立場分開。由上到下，從夯到拉完了。點等級或拖放 Logo，點已評媒體可改評。用 1
+                到 5 或上下鍵預選，按 Enter 確認，Esc 取消。
+              </p>
+              {production && <TierCommunity ratings={ranking} />}
+              {privacy}
+              {sources}
+              {clearDrafts(dismiss)}
+            </>
+          )}
+          answers={answers}
+          draft={tierDraft}
+          selection={selection}
+          reply={answerFriend}
+          ratings={ranking}
+          period={period}
+          returnHome={fromTierHome}
+          close={fromTierHome ? dashboard : () => changeTier(false)}
+        />
+        {otherSheet}
+      </>
+    )
+  const compactBoard = mode === 1 && !desktop
   return (
-    <main className="play" data-mode={mode} onClickCapture={guardReturn} onPointerDownCapture={guardReturn}>
+    <main
+      data-paired={paired && showSide}
+      className="play"
+      data-mode={mode}
+      onClickCapture={guardReturn}
+      onPointerDownCapture={guardReturn}
+    >
+      {clearedNotice}
       <header className="pl-row pl-top">
-        <Wordmark />
-        {mode === 1 ? (
-          picker
-        ) : (
-          <button className="pl-link pl-privacy" aria-label="匿名作答與隱私" onClick={() => open('privacy')}>
-            <LockKeyhole size={16} aria-hidden /> 匿名作答
+        {production && mode === 0 ? (
+          <button className="dh-back" aria-label="回首頁看統計" onClick={dashboard}><Wordmark /></button>
+        ) : <Wordmark />}
+        {mode === 1 && (
+          <>
+            <button className="pl-link sb-back" onClick={finishBoard}>
+              <ArrowLeft size={16} aria-hidden />
+              單張
+            </button>
+            {picker}
+          </>
+        )}
+        {!compactBoard && (
+          <button className="pl-link pl-tier" onClick={() => changeTier(true)}>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <rect fill="#ff765b" width="16" height="4" rx="1" />
+              <rect fill="#fcaf38" y="6" width="12" height="4" rx="1" />
+              <rect fill="#41abf5" y="12" width="8" height="4" rx="1" />
+            </svg>
+            從夯到拉
           </button>
         )}
-        <button className="pl-icon" onClick={() => open('help')} aria-label="更多玩法和資料說明">
-          <MoreHorizontal size={22} />
+        {!compactBoard && (
+          <button className="pl-link pl-compare" data-resume={!!draftCard} onClick={() => open('friends')}>
+            <UsersRound size={17} aria-hidden />
+            {draftCard ? '繼續比對' : '和朋友比'}
+          </button>
+        )}
+        <button
+          className={compactBoard ? 'pl-icon' : 'pl-icon pl-link pl-privacy'}
+          onClick={() => open('help')}
+          aria-label="匿名與說明，玩法、資料來源與草稿管理"
+        >
+          {compactBoard ? (
+            <CircleHelp size={21} aria-hidden />
+          ) : (
+            <>
+              <LockKeyhole size={16} aria-hidden />
+              <span>
+                <span>匿名與</span>說明
+              </span>
+            </>
+          )}
         </button>
       </header>
       {mode === 1 && (
@@ -532,23 +1074,30 @@ function Play() {
         </div>
       )}
       <Board
+        draftHint={draftHint}
         key={mode === 0 ? jumpId : 'board'}
-        clear={() => rate(id, undefined)}
+        clear={undoRemovesAnswer ? undefined : () => rate(id, undefined)}
         correction={reverted?.status}
         removesFromCard={selection?.includes(id)}
         editingSkip={editing && !!pending && answers[id] === 'skip'}
         picker={picker}
+        period={period}
         jumpId={jumpId}
         media={media}
         ratings={answers}
         current={get(id)}
-        select={select}
+        select={selectOnBoard}
         rate={rate}
         next={next}
-        news={(key) => {
-          focus(key)
-          open('news')
-        }}
+        side={paired ? showSide : undefined}
+        news={
+          paired
+            ? () => {
+                if (showSide) document.querySelector('.pl-rail .pl-news')?.scrollTo(0, 0)
+                else toggleSide(true)
+              }
+            : read
+        }
       />
       <div className="pl-dock" data-empty={!editing && !feedback && first && mode !== 0}>
         <span className="pl-sr" role="status" aria-atomic="true">
@@ -556,8 +1105,8 @@ function Play() {
         </span>
         {first && mode === 0 && !editing && !feedback && (
           <button className="pl-link pl-preview" onClick={() => open('preview')}>
-            <span aria-hidden />
-            看圖卡版型 <ArrowRight size={17} aria-hidden />
+            <span className="pl-poster-icon" aria-hidden />
+            預覽分享圖卡 <ArrowRight size={17} aria-hidden />
           </button>
         )}
         {editing && pending && (
@@ -571,7 +1120,7 @@ function Play() {
             }}
           >
             {answers[id] === 'skip' ? (
-              '保留略過'
+              '返回'
             ) : reverted ? (
               <>
                 繼續填 <ArrowRight size={15} aria-hidden />
@@ -614,7 +1163,7 @@ function Play() {
                     onClick={undo}
                     aria-label={
                       recent
-                        ? (reverted ? '再撤一步' : '撤銷') +
+                        ? undoLabel +
                           '，' +
                           get(recent).name +
                           '，' +
@@ -623,7 +1172,7 @@ function Play() {
                     }
                   >
                     <Undo2 size={16} />
-                    {reverted ? '再撤一步' : '撤銷'}
+                    {undoLabel}
                   </button>
                 )}
               </div>
@@ -632,25 +1181,36 @@ function Play() {
         )}
         {first && feedback && !editing && (
           <button className="pl-btn pl-example" onClick={() => open('preview')}>
-            <Images size={17} aria-hidden /> 看圖卡版型
+            <span className="pl-poster-icon" aria-hidden /> 預覽分享圖卡
           </button>
         )}
         {!first && (
           <button className="pl-btn pl-main" onClick={() => open('result')}>
-            <Images size={17} aria-hidden /> {chosen ? '預覽圖卡' : '選擇分享範圍'}
+            {fan.size ? (
+              <span className="pl-fan" aria-hidden>
+                {[...fan].reverse().map((key) => (
+                  <span key={key} data-grade={answers[key]}>
+                    <Logo media={get(key)} size={26} />
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <span className="pl-poster-icon" aria-hidden />
+            )}{' '}
+            {chosen ? '預覽圖卡' : '選擇分享範圍'}
             {chosen > 0 && !fixedAll && (
               <span aria-hidden>
                 {chosen}
                 {chosen !== answered.length && '/' + answered.length}
               </span>
             )}
-            {!panel && (excluded || fixedAll) && (
+            {!panel && (excluded || fixedAll || freshCount > 0) && (
               <small key={displayed} className="pl-share-note" aria-live="polite">
-                {!excluded
+                {fixedAll
                   ? '已固定 ' + chosen + ' 家'
                   : editing
                     ? '這家未加入圖卡'
-                    : freshCount > 1
+                    : freshCount > 1 || (!excluded && freshCount)
                       ? freshCount + ' 家新答未加入'
                       : '上筆未加入圖卡'}
               </small>
@@ -661,14 +1221,56 @@ function Play() {
           </button>
         )}
       </div>
+      {paired && !showSide && (
+        <aside
+          className="pl-directory"
+          aria-label="挑媒體"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              toggleSide(true)
+              document.querySelector<HTMLButtonElement>('.slide-actions .pl-progress')?.focus()
+            }
+          }}
+        >
+          <List
+            answers={answers}
+            current={id}
+            skippedOnly={false}
+            jump={(key) => {
+              jumpToMedia(key)
+              toggleSide(true)
+            }}
+          />
+        </aside>
+      )}
+      {paired && showSide && panel !== 'news' && (
+        <aside className="pl-rail" aria-label={get(id).name + '的報導'}>
+          <Reference key={id} item={get(id)} period={period} close={() => toggleSide(false)} inline />
+        </aside>
+      )}
       {panel && (
         <Sheet
           key={panel}
-          resume={panel === 'result' && !seenAll}
+          onCancel={() => {
+            // A keyboard dismissal cannot send another tap through the sheet.
+            // Escape may have targeted body if the previous control unmounted.
+            sheetTap.current = undefined
+          }}
+          canPreview={!!answered.length}
+          otherPoster={otherPoster}
+          startComparing={panel === 'friends'}
+          complete={seenAll}
+          resume={
+            (panel === 'result' || panel === 'friends') && (!seenAll || localComparison)
+              ? continueWriting
+              : undefined
+          }
+          hasDraftCard={!!draftCard}
           close={close}
           title={panel === 'news' ? item.name + ' · ' + titles[panel] : titles[panel]}
         >
-          {panel === 'ai' &&
+          {!production && panel === 'ai' &&
             (round !== undefined && rounds[round] ? (
               <AiRoundPanel
                 key={rounds[round].version}
@@ -734,6 +1336,13 @@ function Play() {
           {panel === 'news' && (
             <Reference
               item={item}
+              current={answers[subject]}
+              answer={(point) => {
+                close()
+                rate(subject, point)
+                if (mode === 1) selectOnBoard(subject)
+                else next(subject, point)
+              }}
               period={period}
               close={close}
               skip={
@@ -747,31 +1356,7 @@ function Play() {
               }
             />
           )}
-          {panel === 'list' && (
-            <List
-              answers={answers}
-              skippedOnly={revisit}
-              jump={(key) => {
-                remember(
-                  mode === 0 && answers[key] !== undefined
-                    ? (resume ?? (answers[id] === undefined ? id : undefined))
-                    : undefined,
-                )
-                select(key)
-                setReverted(undefined)
-                locate((n) => n + 1)
-                close()
-              }}
-            />
-          )}
-          {panel === 'privacy' && (
-            <>
-              <p>
-                已填 {answered.length} 家，略過 {skipped.length} 家。答案只留在這個頁面，重整或關閉就會清除。
-              </p>
-              <p>圖卡預設匿名，可先挑要放上去的媒體。邀請連結不含答案和署名。</p>
-            </>
-          )}
+          {panel === 'list' && <List answers={answers} skippedOnly={revisit} jump={jumpToMedia} />}
           {panel === 'preview' && (
             <div className="pl-sample">
               <canvas
@@ -786,7 +1371,7 @@ function Play() {
                   }
                 }}
               />
-              <p>選一家就能做圖。答案只留在本機，重整即清除。</p>
+              <p>選幾家都能分享。「多元」代表多方並陳，兩側是所選媒體的流量占比。</p>
               <button
                 className="pl-btn pl-main"
                 onClick={() => {
@@ -800,111 +1385,60 @@ function Play() {
               </button>
             </div>
           )}
-          {panel === 'result' && (
-            <ScaleShare
-              remaining={seenAll ? (revisit ? skipped.length : 0) : undefined}
-              previousPool={scope?.pool}
-              cleared={scope?.cleared}
-              selection={selection}
-              retain={(ids, previous, action) => {
-                // Toggling a shortcut acknowledges only its own group.
-                // Reopening the preview must still offer the other group.
-                if (scope && Array.isArray(action)) {
-                  const cleared = new Set(scope.cleared)
-                  const pool = new Set(scope.pool)
-                  for (const key of action) {
-                    pool.add(key)
-                    cleared.delete(key)
-                  }
-                  setScope({ ids, previous, pool, cleared })
-                  return
-                }
-                // Only restoring the untouched default is equivalent to undo.
-                // An explicit subset stays fixed even when it covers all answers.
-                if (action === 'restore' && scope?.restoreAuto && ids.length === answered.length) {
-                  setScope(undefined)
-                } else {
-                  setScope({
-                    ids,
-                    previous,
-                    restoreAuto: !scope && !ids.length,
-                    pool: new Set(answered.map((m) => m.id)),
-                  })
-                }
-              }}
-              previous={scope?.previous ?? []}
-              ratings={answers}
-              period={period}
-              close={() => (seenAll ? open('list') : close())}
-              full={full}
-              setFull={setFull}
-              format={format}
-              setFormat={setFormat}
-              logos={logos}
-              setLogos={setLogos}
-              theme={theme}
-              setTheme={setTheme}
-            />
-          )}
+          {(panel === 'result' || panel === 'friends') && scaleCard}
           {panel === 'help' && (
             <>
-              <nav aria-label="切換作答方式">
+              <nav className="pl-other-modes" aria-label="切換作答方式">
                 <button
                   className="pl-link"
                   onClick={() => {
                     remember(undefined)
-                    switchTo(1 - mode)
-                    close()
+                    if (mode === 1) finishBoard()
+                    else {
+                      switchTo(1)
+                      close()
+                    }
                   }}
                 >
                   <OtherMode size={17} aria-hidden />
                   {mode ? '單張滑卡' : '整排拖放'}
                 </button>
+                {mode === 1 && (
+                  <button
+                    className="pl-link"
+                    onClick={() => {
+                      close()
+                      changeTier(true)
+                    }}
+                  >
+                    <Layers size={17} aria-hidden /> 從夯到拉
+                  </button>
+                )}
+                {mode === 1 && (
+                  <button className="pl-link" onClick={() => open('friends')}>
+                    <UsersRound size={17} aria-hidden /> {draftCard ? '繼續比對' : '和朋友比'}
+                  </button>
+                )}
+                {!production && <button className="pl-link pl-ai" onClick={() => open('ai')}>
+                  <Sparkles size={16} />
+                  試玩 AI 加題
+                </button>}
               </nav>
-              <p>依你對近期政治報導的印象作答。「多元」指呈現不同立場。不熟悉可略過。</p>
+              <p>依近期政治報導的印象作答。「多方並陳」指呈現不同立場，圖卡簡稱「多元」。不熟悉可略過。</p>
               <p>
-                左右滑動或點選，拉回取消。「挑媒體」可改答。左右鍵在單張預覽，Enter 確認，Esc 取消。整排拖動
-                Logo 或用方向鍵直接作答，和單張共用答案。
+                左右滑動或點選，拉回取消。「挑媒體」可改答。左右鍵或數字 1 到 5 預選，Enter 確認，Esc
+                取消。整排拖動 Logo 或用方向鍵直接作答，和單張共用答案。
               </p>
-              <p>填一家就能做圖卡，預設匿名。答案不上傳，重整即清除。只分享你勾選的媒體。</p>
-              <button className="pl-link pl-ai" onClick={() => open('ai')}>
-                <Sparkles size={16} />
-                試玩 AI 加題
-              </button>
-              <details className="pl-detail">
-                <summary>資料來源與期間</summary>
-                <p>
-                  報導參考期間 {period}。共 {media.length} 家，前 {bundle.ranked.length} 家依網站雷達{' '}
-                  {bundle.month.slice(0, 4)} 年 {bundle.month.slice(4)} 月新聞榜選出。若榜首為
-                  Yahoo，作答時排在第四家。名單擷取於{' '}
-                  {new Date(bundle.fetchedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}（台北）。
-                </p>
-                <p>
-                  報導取自新文易數。預設列近 28
-                  天搜尋結果中最新三篇，略過標為娛樂的文章。自行搜尋可看最多五篇。
-                </p>
-                <p>圖示取自新文易數、有影及媒體官網，權利歸各權利人。請勿轉傳試用檔。</p>
-              </details>
-              <button
-                className="pl-btn"
-                disabled={!history.length}
-                onClick={() => {
-                  if (!confirm) return ask(true)
-                  remember(undefined)
-                  setScope(undefined)
-                  setReverted(undefined)
-                  update({ answers: {}, history: [] })
-                  select(media[0].id)
-                  close()
-                }}
-              >
-                {confirm ? '確定清除全部？' : '清除草稿'}
-              </button>
+              {production && <ScalePublic answers={answers} period={period} />}
+              {privacy}
+              {clearDrafts(close)}
+              {sources}
             </>
           )}
         </Sheet>
       )}
+      {otherSheet}
     </main>
   )
 }
-createRoot(document.getElementById('root')!).render(<Play />)
+createRoot(document.getElementById('root')!).render(media.length ? <Play /> : <MissingDeck />)

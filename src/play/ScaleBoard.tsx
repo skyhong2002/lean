@@ -163,7 +163,55 @@ export default function ScaleBoard({ media, current, ratings, rate, news, select
           i === 0 || i === 4 ? <b key={label}>{label}</b> : <span key={label}>{label}</span>,
         )}
       </div>
-      <div className="sb-list" ref={list}>
+      <div
+        className="sb-list"
+        ref={list}
+        role="group"
+        aria-label="媒體作答清單"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          const box = e.currentTarget
+          // Native Space scroll animates beyond the next Tab, even with
+          // reduced motion. Only handle it on the list, never on a control.
+          const space = e.target === box && e.key === ' '
+          if (e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && !space)) return
+          if (e.key === 'Tab' && e.target === box && box.scrollTop > 0) {
+            // Resume where the reader paged, not at the top of the roster.
+            const view = box.getBoundingClientRect()
+            const first = Array.from(box.children).find((row) => {
+              const bounds = row.getBoundingClientRect()
+              return bounds.top >= view.top && bounds.bottom <= view.bottom
+            })
+            const start = first?.querySelector<HTMLElement>('.sb-news')
+            if (start) {
+              e.preventDefault()
+              start.focus({ preventScroll: true })
+            }
+            return
+          }
+          if (!space && !['PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) return
+          if (e.target !== box && (e.key === 'Home' || e.key === 'End')) return
+          if (e.key === 'Home' || e.key === 'End') {
+            e.preventDefault()
+            box.scrollTop = e.key === 'Home' ? 0 : box.scrollHeight
+            return
+          }
+          const row = box.querySelector('.sb-row')?.getBoundingClientRect().height ?? 0
+          e.preventDefault()
+          // A subsequent Space should scroll, never rate the previous row.
+          box.focus({ preventScroll: true })
+          const forward = space ? !e.shiftKey : e.key === 'PageDown'
+          box.scrollTop += Math.max(box.clientHeight / 2, box.clientHeight - row) * (forward ? 1 : -1)
+        }}
+        onScroll={(e) => {
+          const box = e.currentTarget
+          const control = document.activeElement
+          if (!control || !box.contains(control) || control === box) return
+          const view = box.getBoundingClientRect()
+          const item = control.getBoundingClientRect()
+          if (item.bottom <= view.top || item.top >= view.bottom) box.focus({ preventScroll: true })
+        }}
+      >
         {media.map((outlet, index) => (
           <Row
             key={outlet.id}

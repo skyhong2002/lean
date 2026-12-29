@@ -2,7 +2,37 @@ import { ALL_MEDIA } from '../catalog'
 import type { Media } from '../model'
 import type { Bundle } from './feeds'
 
-export const bundle: Bundle = JSON.parse(document.getElementById('play-data')!.textContent!)
+declare const __LEAN_WORDMARKS__: string[]
+
+async function loadDeck(): Promise<Bundle> {
+  try {
+    const response = await fetch('/api/play', {
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(12000),
+    })
+    if (!response.ok) throw Error()
+    const data: Bundle = await response.json()
+    if (
+      !Array.isArray(data.rows) ||
+      !data.rows.length ||
+      !data.rows.every(({ id }) => ALL_MEDIA.some((m) => m.id === id))
+    )
+      throw Error()
+    for (const row of data.rows) {
+      if (__LEAN_WORDMARKS__.includes(row.id + '.png')) row.wordmark = '/marks/' + row.id + '.png'
+    }
+    return data
+  } catch {
+    return { rows: [], ranked: [], channels: {}, month: '', fetchedAt: '' }
+  }
+}
+
+export const bundle: Bundle =
+  import.meta.env.MODE === 'production-play'
+    ? await loadDeck()
+    : JSON.parse(document.getElementById('play-data')!.textContent!)
 export const media = bundle.rows.map((row) => {
   const base = ALL_MEDIA.find((m) => m.id === row.id)!
   return {

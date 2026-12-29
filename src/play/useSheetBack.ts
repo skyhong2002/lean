@@ -7,8 +7,8 @@ let returning = false
 
 function depth(state: unknown) {
   const level = (state as { leanPlaySheet?: number } | null)?.leanPlaySheet
-  // Board, sheet, selection and image inspection can all be open.
-  return typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 4 ? level : 0
+  // Home, board, sheet, selection and image inspection can all be open.
+  return typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 5 ? level : 0
 }
 
 function onBack(event: PopStateEvent) {

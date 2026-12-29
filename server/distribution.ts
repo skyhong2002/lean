@@ -1,5 +1,6 @@
 import { ALL_MEDIA as MEDIA } from '../src/catalog.ts'
 import type { Entry, Report } from '../src/community/types.ts'
+import type { TierEntry } from './submissions.ts'
 import { canPublish, choiceCounts, sample } from './sample.ts'
 
 export function distribution(entries: Entry[]): Report[] {
@@ -14,4 +15,19 @@ export function distribution(entries: Entry[]): Report[] {
     reports.push({ id, total, counts, sample: sample(rows, id) })
   }
   return reports
+}
+
+// Ranking is single-choice. A missing outlet is not a vote for the bottom tier.
+export function tierDistribution(entries: TierEntry[]) {
+  return MEDIA.flatMap(({ id }) => {
+    const counts = [0, 0, 0, 0, 0]
+    let total = 0
+    for (const { answers } of entries) {
+      const tier = answers[id]
+      if (tier === undefined) continue
+      counts[tier]++
+      total++
+    }
+    return canPublish(counts, total) ? [{ id, total, counts }] : []
+  })
 }

@@ -1,87 +1,56 @@
-import { useLayoutEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Check,
   ChevronDown,
-  Copy,
   Download,
   Link2,
   ListChecks,
-  Maximize,
   Moon,
   Share2,
   Sun,
-  X,
+  Maximize,
+  UsersRound,
 } from 'lucide-react'
 import { api, type Session } from '../api'
 import { bundle, matchesMedia, media } from './Logo'
+import { scaleText } from './friendCard'
+import { FriendResults, shareRows, type Drafts } from './FriendResults'
 import { labels, type Ratings } from './scale'
 import {
   answerUrl,
   invitation,
   posterAuthor,
+  paleMarks,
   loadMarks,
-  parseScaleCard,
   scalePoster,
-  scaleText,
   type PosterTheme,
   type PosterFormat,
 } from './scalePoster'
 import { spectrum, percentText, trafficBands } from './posterTraffic'
 import './ScaleShare.css'
+import { usePosterViewer } from './PosterViewer'
 import { useSheetBack } from './useSheetBack'
+import { ScalePublic } from './TierPublic'
+
+function markSource(id: string, full: boolean) {
+  const mediaRow = bundle.rows.find((row) => row.id === id)!
+  return (full && mediaRow.wordmark) || mediaRow.icon
+}
 
 function volume(n: number) {
   return n > 0 && n < 0.1 ? '<0.1' : n.toLocaleString('zh-TW', { maximumFractionDigits: 1 })
 }
 
-function Compare({ ratings, period }: { ratings: Ratings; period: string }) {
-  const [pasted, paste] = useState('')
-  const other = parseScaleCard(pasted, period, media)
-  const compared = other
-    ?.flatMap((row) => {
-      const mine = ratings[row.id]
-      return typeof mine === 'number' ? [{ ...row, mine, distance: Math.abs(mine - row.point) }] : []
-    })
-    .sort((a, b) => b.distance - a.distance)
-  return (
-    <>
-      <label htmlFor="sp-pasted">和朋友比對</label>
-      <textarea
-        id="sp-pasted"
-        aria-label="朋友的量尺文字卡"
-        maxLength={8000}
-        rows={4}
-        value={pasted}
-        placeholder="貼上朋友當天的文字卡，僅在本機比對"
-        onChange={(e) => paste(e.target.value)}
-      />
-      {pasted && !other && <p role="status">請貼上同一天的完整 Lean 文字卡。</p>}
-      {compared &&
-        (compared.length ? (
-          <>
-            <p>共同作答 {compared.length} 家，差異由大到小。</p>
-            <div className="sp-pair">
-              <b>媒體</b>
-              <b>我</b>
-              <b>朋友</b>
-            </div>
-            {compared.map((row) => (
-              <div key={row.id} className="sp-pair">
-                <strong>{row.name}</strong>
-                <span>{labels[row.mine]}</span>
-                <span>{labels[row.point]}</span>
-              </div>
-            ))}
-          </>
-        ) : (
-          <p>還沒有兩人都填過的媒體。</p>
-        ))}
-    </>
-  )
-}
-
 type Props = {
+  onCross?: Drafts['onCross']
+  previewOnly?: boolean
+  initialCard?: string
+  ranking: Record<string, number>
+  tierSkipped: Drafts['tierSkipped']
+  reply: Drafts['reply']
+  startComparing: boolean
   previousPool?: ReadonlySet<string>
   cleared?: ReadonlySet<string>
   remaining?: number
@@ -97,7 +66,7 @@ type Props = {
   logos: boolean
   setLogos: (value: boolean) => void
   previous: string[]
-  retain: (ids: string[], previous: string[], action?: 'restore' | string[]) => void
+  retain: (ids: string[], previous: string[], action?: 'restore' | 'auto' | string[]) => void
   close: () => void
 }
 
@@ -116,6 +85,13 @@ function showSection(event: SyntheticEvent<HTMLDetailsElement>) {
 }
 
 export default function ScaleShare({
+  onCross,
+  previewOnly,
+  initialCard,
+  ranking,
+  tierSkipped,
+  reply,
+  startComparing,
   previousPool,
   cleared,
   remaining,
@@ -140,76 +116,37 @@ export default function ScaleShare({
   const accountRequest = useRef(0)
   const author = posterAuthor(signature ?? '')
   const picker = useRef<HTMLDetailsElement>(null)
+  // Undo one mistaken uncheck in the same open picker. A fixed list,
+  // a bulk action or reopening the picker never opts in implicitly.
+  const unchecked = useRef<string | undefined>(undefined)
   const pickList = useRef<HTMLDivElement>(null)
   const pickSearch = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [selectedOnly, setSelectedOnly] = useState(false)
   const offsets = useRef<{ all?: number; selected?: number }>({})
   const friends = useRef<HTMLDetailsElement>(null)
-  const [enlarged, enlarge] = useState(false)
-  const [zoom, setZoom] = useState(false)
-  const detail = useRef<HTMLCanvasElement>(null)
-  const zoomButton = useRef<HTMLButtonElement>(null)
-  const pan = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null)
+  useLayoutEffect(() => {
+    if (startComparing && friends.current) friends.current.open = true
+  }, [startComparing])
+  const copyRequest = useRef(0)
+  const [comparing, setComparing] = useState(false)
   const [selecting, setSelecting] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(
+    () => window.matchMedia('(min-width: 960px) and (min-height: 600px)').matches,
+  )
   function collapseSelection() {
     const section = picker.current
     if (!section) return
     section.open = false
     section.querySelector('summary')?.focus({ preventScroll: true })
   }
-  // As with Back, Escape closes one layer. A search with text handles
-  // Escape first, and the enlarged canvas has its own native dialog.
-  useLayoutEffect(() => {
-    if (enlarged) return
-    function escape(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
-      if (picker.current?.open) {
-        event.preventDefault()
-        collapseSelection()
-      } else if (friends.current?.open) {
-        event.preventDefault()
-        friends.current.open = false
-        friends.current.querySelector('summary')?.focus()
-      }
-    }
-    window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
-  }, [enlarged])
   useSheetBack(selecting, collapseSelection)
-  useSheetBack(enlarged, () => detail.current?.closest('dialog')?.close())
-  const firstRow = useRef({ y: 0, top: 0, bottom: 1 })
-  const zoomAt = useRef({ x: 0.5, y: 0.5, bands: false })
-  function pointAt(event: MouseEvent<HTMLButtonElement | HTMLCanvasElement>) {
-    const { left, top, width, height } = event.currentTarget.getBoundingClientRect()
-    const y = (event.clientY - top) / height
-    zoomAt.current = {
-      x: (event.clientX - left) / width,
-      y,
-      bands: y >= firstRow.current.top && y <= firstRow.current.bottom,
-    }
-  }
-  function inspect(event: MouseEvent<HTMLButtonElement | HTMLCanvasElement>) {
-    if (!ready) return
-    const onPicture = event.currentTarget instanceof HTMLCanvasElement
-    if (onPicture) pointAt(event)
-    else
-      zoomAt.current = {
-        x: 0.5,
-        y: firstRow.current.y,
-        bands: true,
-      }
-    setZoom(onPicture && !picker.current?.open)
-    enlarge(true)
-  }
-  const [copyStatus, reportCopy] = useState('')
   const [manualLink, showLink] = useState(false)
   const [nativeShare, setNativeShare] = useState(canShareImages)
   const [preview, setPreview] = useState<{ text: string; author: string; version: string }>()
   const [error, fail] = useState(false)
   const [status, report] = useState('')
   const nameInput = useRef<HTMLInputElement>(null)
-  const signButton = useRef<HTMLButtonElement>(null)
   function editSignature(value: string | null) {
     accountRequest.current++
     setAccountStatus('')
@@ -229,21 +166,10 @@ export default function ScaleShare({
       if (request === accountRequest.current) setAccountStatus('無法讀取帳號，可直接輸入暱稱。')
     }
   }
-  const answered = media.flatMap(({ id, name }) => {
-    const point = ratings[id]
-    return typeof point === 'number' ? [{ id, name, point }] : []
-  })
+  const { answered, rows } = shareRows(ratings, selection)
   const recoverable = previous.filter((id) => typeof ratings[id] === 'number')
-  // The quiz can start with a non-portal brand. The artwork retains the
-  // original ranked order, with unranked outlets in their directory order.
-  const rows = answered.filter((r) => !selection || selection.includes(r.id))
-  const rank = (id: string) => {
-    const index = bundle.ranked.indexOf(id)
-    return index < 0 ? bundle.ranked.length : index
-  }
-  rows.sort((a, b) => rank(a.id) - rank(b.id))
   useLayoutEffect(() => {
-    if (!rows.length && picker.current) picker.current.open = true
+    if (!rows.length && picker.current && !friends.current?.open) picker.current.open = true
   }, [rows.length])
   const chosen = rows.map((r) => r.id)
   // Keep new and re-entered answers separate. Both require an explicit
@@ -268,7 +194,6 @@ export default function ScaleShare({
     const offset = offsets.current[view]
     if (offset !== undefined) pickList.current?.scrollTo(0, offset)
   }, [view])
-  const fixedAll = selection && rows.length === answered.length
   const allFull = rows.every(({ id }) => full.has(id))
   const allCompact = rows.every(({ id }) => !full.has(id))
   const switchMark = (id: string) => {
@@ -281,42 +206,10 @@ export default function ScaleShare({
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = scaleText(rows, period)
   const version = JSON.stringify([text, logos, theme, format, chosen.map((id) => full.has(id)), author])
-  const renderId = useRef(0)
+  const outputId = useRef(0)
+  const [exported, setExported] = useState(false)
   const visible = preview?.text === text && preview.author === author && !error
   const ready = visible && preview.version === version
-  useLayoutEffect(() => {
-    const original = canvas.current
-    const copy = detail.current
-    if (!original || !copy) return
-    copy.width = original.width
-    copy.height = original.height
-    const context = copy.getContext('2d')
-    if (!context) {
-      enlarge(false)
-      report('無法放大，請下載圖片查看。')
-      return
-    }
-    context.drawImage(original, 0, 0)
-    copy.style.setProperty('--aspect', String(original.width / original.height))
-    const dialog = copy.closest('dialog')!
-    dialog.showModal()
-  }, [enlarged])
-  useLayoutEffect(() => {
-    const copy = detail.current
-    if (!copy || !zoom) return
-    const area = copy.parentElement!
-    area.focus({ preventScroll: true })
-    const { x, y, bands } = zoomAt.current
-    const { top, bottom } = bands ? firstRow.current : { top: 0, bottom: 1 }
-    // Start the magnifier within the five bands, with no fragments of the
-    // heading or footer. A tap on the picture centres that exact spot instead.
-    area.style.setProperty('--detail-aspect', String(copy.width / (copy.height * 2 * (bottom - top))))
-    area.scrollLeft = copy.clientWidth * x - area.clientWidth / 2
-    area.scrollTop = Math.max(
-      copy.clientHeight * top,
-      Math.min(copy.clientHeight * bottom - area.clientHeight, copy.clientHeight * y - area.clientHeight / 2),
-    )
-  }, [zoom])
   const stats = spectrum(rows, bundle.traffic)
   const description = trafficBands
     .map(
@@ -335,9 +228,37 @@ export default function ScaleShare({
     description,
     'Lean，換你標註，lean.comeout.tw',
   ].join('。')
-  const fileName = 'Lean-我眼中的台灣媒體.png'
+  const { enlarged, viewer, inspect, firstRow, zoomButton } = usePosterViewer({
+    canvas,
+    ready,
+    imageLabel,
+    report,
+    author,
+    picker,
+    dense: rows.length >= 25 || labels.some((_, i) => rows.filter((row) => row.point === i).length >= 10),
+  })
+  // As with Back, Escape closes one layer. A search with text handles
+  // Escape first, and the enlarged canvas has its own native dialog.
   useLayoutEffect(() => {
-    renderId.current++
+    if (enlarged) return
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      if (picker.current?.open) {
+        event.preventDefault()
+        collapseSelection()
+      }
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [enlarged])
+  const fileName = 'Lean-我眼中的台灣媒體.png'
+  // Even an edit that normalizes to the same printed name invalidates a
+  // pending share. Track the raw signature separately from canvas drawing.
+  useLayoutEffect(() => {
+    outputId.current++
+    setExported(false)
+  }, [ratings, period, selection, logos, theme, full, format, signature])
+  useLayoutEffect(() => {
     const target = canvas.current
     if (!target) setPreview(undefined)
     fail(false)
@@ -356,39 +277,31 @@ export default function ScaleShare({
     void draw().catch(() => {
       if (active) {
         fail(true)
-        if (friends.current) friends.current.open = true
+        if (friends.current && !picker.current?.open) friends.current.open = true
       }
     })
     return () => {
       active = false
     }
   }, [ratings, period, selection, logos, theme, full, format, author])
-  function choose(ids: string[], action?: 'restore' | string[]) {
+  function choose(ids: string[], action?: 'restore' | 'auto' | string[]) {
+    unchecked.current = undefined
     if (!Array.isArray(action)) setSuggestions([])
     // Restore can only undo the most recent selection clear. An older,
     // broader selection must never reappear when the last answer is removed.
     if (!ids.length) setSelectedOnly(false)
     retain(ids, ids.length ? [] : chosen, action)
-    reportCopy('')
     report('')
-  }
-  async function copy() {
-    report('')
-    showLink(false)
-    try {
-      await navigator.clipboard.writeText(text)
-      reportCopy('已複製文字卡。')
-    } catch {
-      reportCopy('請長按文字卡，選取全部後複製。')
-    }
   }
   async function copyInvitation() {
-    reportCopy('')
+    const request = ++copyRequest.current
     try {
       await navigator.clipboard.writeText(answerUrl)
+      if (request !== copyRequest.current) return
       showLink(false)
       report('已複製作答連結，不含答案或署名。')
     } catch {
+      if (request !== copyRequest.current) return
       showLink(true)
       report('請長按下方連結複製，不含答案或署名。')
     }
@@ -400,6 +313,7 @@ export default function ScaleShare({
       if (!a.href.startsWith('data:image/png')) throw Error()
       a.download = fileName
       a.click()
+      if (author) setExported(true)
       report('已要求下載 PNG，請查看裝置的下載項目。')
     } catch {
       report('無法下載圖片，請改用文字卡。')
@@ -411,28 +325,79 @@ export default function ScaleShare({
   }
   function share() {
     report('')
-    reportCopy('')
     const current = canvas.current
     if (!current?.toBlob || !navigator.share) return offerDownload()
-    const snapshot = renderId.current
+    const snapshot = outputId.current
+    const unchanged = () => current.isConnected && canvas.current === current && outputId.current === snapshot
     current.toBlob(async (blob) => {
-      if (!current.isConnected || canvas.current !== current || renderId.current !== snapshot) return
+      if (!unchanged()) return
       if (!blob) return report('無法匯出圖片，請改用文字卡。')
       try {
         const files = [new File([blob], fileName, { type: 'image/png' })]
         if (!navigator.canShare?.({ files })) return offerDownload()
-        const post = { files, title: '我眼中的媒體', text: invitation, url: answerUrl }
-        const withText = { files, text: invitation + ' ' + answerUrl }
+        const caption = '兩側是所選媒體的網站與 YouTube 流量占比。' + invitation
+        const post = { files, title: '我眼中的媒體', text: caption, url: answerUrl }
+        const withText = { files, text: caption + ' ' + answerUrl }
         const payload = navigator.canShare(post) ? post : navigator.canShare(withText) ? withText : { files }
         await navigator.share(payload)
-        if (!('text' in payload) && renderId.current === snapshot) {
+        if (!unchanged()) return
+        if (author) setExported(true)
+        if (!('text' in payload)) {
           report('僅分享圖片，可另按「複製邀請連結」。')
         }
       } catch (e) {
-        if (!(e instanceof Error && e.name === 'AbortError')) offerDownload()
+        if (unchanged() && !(e instanceof Error && e.name === 'AbortError')) offerDownload()
       }
     })
   }
+  const comparison = (
+    <details
+      key="compare"
+      onToggle={(event) => {
+        if (event.target !== event.currentTarget) return
+        // Changing clipboard targets invalidates the other panel’s confirmation.
+        copyRequest.current++
+        setComparing(event.currentTarget.open)
+        showLink(false)
+        report('')
+        showSection(event)
+      }}
+      className="pl-detail sp-friends"
+      ref={friends}
+    >
+      <summary hidden={!answered.length}>
+        <UsersRound size={18} aria-hidden />
+        傳文字卡，和朋友比
+      </summary>
+      <FriendResults
+        mode="scale"
+        initialCard={initialCard}
+        active={comparing}
+        onCross={onCross}
+        answers={ratings}
+        ratings={ranking}
+        tierSkipped={tierSkipped}
+        period={period}
+        selection={selection}
+        reply={reply}
+      >
+        {!rows.length && !!answered.length && (
+          <button
+            className="pl-btn"
+            onClick={() => {
+              if (friends.current) friends.current.open = false
+              if (picker.current) {
+                picker.current.open = true
+                picker.current.querySelector('summary')?.focus()
+              }
+            }}
+          >
+            選擇要分享的媒體
+          </button>
+        )}
+      </FriendResults>
+    </details>
+  )
   return (
     <section className="sp-sheet">
       {Boolean(remaining) && (
@@ -467,72 +432,7 @@ export default function ScaleShare({
           </div>
         </div>
       )}
-      {enlarged && (
-        <dialog
-          className="sp-enlarged"
-          aria-label="放大圖卡"
-          onCancel={(e) => e.stopPropagation()}
-          onClose={() => {
-            setZoom(false)
-            enlarge(false)
-            zoomButton.current?.focus({ preventScroll: true })
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) e.currentTarget.close()
-          }}
-        >
-          <div className="pl-row pl-head">
-            <b>{zoom ? (author ? '署名' : '匿名') + ' · 可拖移' : '完整圖卡'}</b>
-            <button className="pl-link sp-scale" onClick={() => setZoom(!zoom)}>
-              {zoom ? '完整圖卡' : '放大 2×'}
-            </button>
-            <button aria-label="關閉放大圖卡" onClick={(e) => e.currentTarget.closest('dialog')?.close()}>
-              <X size={22} />
-            </button>
-          </div>
-          <div
-            className="sp-pan"
-            data-zoom={zoom}
-            tabIndex={zoom ? 0 : undefined}
-            role="region"
-            aria-label="捲動查看完整圖卡"
-          >
-            <canvas
-              ref={detail}
-              onPointerDown={(event) => {
-                pan.current = null
-                // Keep native touch scrolling. A mouse needs an explicit grab.
-                if (!zoom || event.pointerType !== 'mouse' || event.button !== 0) return
-                const area = event.currentTarget.parentElement!
-                pan.current = {
-                  x: event.clientX,
-                  y: event.clientY,
-                  left: area.scrollLeft,
-                  top: area.scrollTop,
-                  moved: false,
-                }
-                event.currentTarget.setPointerCapture(event.pointerId)
-              }}
-              onPointerMove={(event) => {
-                const start = pan.current
-                if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return
-                const dx = start.x - event.clientX,
-                  dy = start.y - event.clientY
-                if (!start.moved && Math.hypot(dx, dy) < 6) return
-                start.moved = true
-                event.currentTarget.parentElement!.scrollTo(start.left + dx, start.top + dy)
-              }}
-              onClick={(event) => {
-                if (pan.current?.moved) return
-                pointAt(event)
-                setZoom(!zoom)
-              }}
-              role="img"
-              aria-label={imageLabel}
-            />
-          </div>
-        </dialog>
-      )}
+      {viewer}
       {answered.length > 0 && (
         <div className="sp-controls">
           <details
@@ -541,15 +441,18 @@ export default function ScaleShare({
             onToggle={(e) => {
               const box = e.currentTarget
               setSelecting(box.open)
-              if (!box.open) setQuery('')
+              if (!box.open) {
+                unchecked.current = undefined
+                setQuery('')
+              }
               if (!box.open && nameInput.current === document.activeElement) {
                 nameInput.current?.scrollIntoView({ block: 'center' })
               } else box.closest('dialog')?.scrollTo(0, 0)
             }}
           >
-            <summary aria-description={fixedAll ? '選媒體，新增作答須手動加入圖卡' : undefined}>
+            <summary aria-description={selection ? '選媒體，新答不會自動加入圖卡' : '新增作答自動加入圖卡'}>
               <ListChecks size={18} aria-hidden />
-              {fixedAll ? '已固定' : '選媒體'} {rows.length}/{answered.length}
+              {selection ? '已固定' : '選媒體'} {rows.length}/{answered.length}
               <ChevronDown size={16} aria-hidden />
             </summary>
             <div className="pl-row sp-pick-actions">
@@ -564,15 +467,24 @@ export default function ScaleShare({
               ) : (
                 <>
                   <button
-                    className="pl-link"
-                    disabled={chosen.length === choices.length}
-                    onClick={() => choose(choices.map((m) => m.id))}
+                    type="button"
+                    className="pl-link sp-auto"
+                    role="switch"
+                    aria-checked={!selection}
+                    aria-description="開啟後，所有已填和後續的新答案都會加入圖卡"
+                    disabled={selectedOnly}
+                    onClick={() =>
+                      choose(
+                        answered.map((m) => m.id),
+                        selection ? 'auto' : undefined,
+                      )
+                    }
                   >
-                    全選
+                    自動全選
                   </button>
                   {choices.length > 3 && (
                     <button className="pl-link" onClick={() => choose(choices.slice(0, 3).map((m) => m.id))}>
-                      只選前 3 家
+                      前 3 家
                     </button>
                   )}
                   {!rows.length && recoverable.length ? (
@@ -635,7 +547,13 @@ export default function ScaleShare({
                       const target = next instanceof HTMLButtonElement ? next : pickSearch.current
                       target?.focus({ preventScroll: true })
                     }
-                    choose(chosen.includes(id) ? chosen.filter((i) => i !== id) : [...chosen, id])
+                    if (chosen.includes(id)) {
+                      choose(chosen.filter((i) => i !== id))
+                      if (!selection) unchecked.current = id
+                    } else {
+                      const revert = unchecked.current === id && chosen.length + 1 === answered.length
+                      choose([...chosen, id], revert ? 'auto' : undefined)
+                    }
                   }}
                 >
                   <span className="sp-check">{chosen.includes(id) && <Check size={14} />}</span>
@@ -647,13 +565,13 @@ export default function ScaleShare({
               ))}
             </div>
             <button className="pl-btn pl-main sp-done" disabled={!rows.length} onClick={collapseSelection}>
-              {rows.length ? '完成選取' : '至少選 1 家'}
+              {!rows.length ? '至少選 1 家' : selection ? '完成選取 · 新答不加入' : '完成選取 · 新答自動加入'}
             </button>
           </details>
           {rows.length > 0 && !error && (
             <button
               className="pl-icon sp-zoom"
-              aria-label="查看完整圖卡"
+              aria-label="放大圖卡"
               disabled={!ready}
               ref={zoomButton}
               onClick={inspect}
@@ -666,7 +584,6 @@ export default function ScaleShare({
               匿名
             </button>
             <button
-              ref={signButton}
               aria-pressed={signature !== null}
               onClick={() => {
                 if (picker.current) picker.current.open = false
@@ -690,11 +607,7 @@ export default function ScaleShare({
                 autoComplete="off"
                 spellCheck={false}
                 value={signature}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
-                  e.preventDefault()
-                  signButton.current?.focus({ preventScroll: true })
-                }}
+                data-exported={ready && !!author && exported}
                 onChange={(e) => editSignature(e.target.value)}
               />
               <small id="sp-signature-privacy">離開預覽就會清除署名</small>
@@ -743,14 +656,14 @@ export default function ScaleShare({
             <div className="pl-row pl-buttons">
               <button
                 className={nativeShare ? 'pl-btn' : 'pl-btn pl-main'}
-                disabled={!ready}
-                onClick={download}
+                aria-disabled={!ready}
+                onClick={ready ? download : undefined}
               >
                 <Download size={17} aria-hidden />
                 下載圖片
               </button>
               {nativeShare ? (
-                <button className="pl-btn pl-main" disabled={!ready} onClick={share}>
+                <button className="pl-btn pl-main" aria-disabled={!ready} onClick={ready ? share : undefined}>
                   <Share2 size={17} aria-hidden />
                   分享圖片
                 </button>
@@ -759,7 +672,9 @@ export default function ScaleShare({
                 <Link2 size={17} aria-hidden />
                 <span>
                   {status.startsWith('已複製作答') ? '已複製連結' : '複製邀請連結'}
-                  <small className="sp-private">不含答案</small>
+                  <small className="sp-private">
+                    {location.protocol === 'file:' ? '正式站 · 不含答案' : '不含答案'}
+                  </small>
                 </span>
               </button>
             </div>
@@ -770,171 +685,168 @@ export default function ScaleShare({
           {manualLink && (
             <input readOnly aria-label="邀請連結" value={answerUrl} onFocus={(e) => e.target.select()} />
           )}
-          <details onToggle={showSection} className="pl-detail sp-settings">
-            <summary>
-              圖卡設定{' '}
-              <small>
-                {format === 'free' ? '自由高度' : format} · {theme === 'light' ? '亮色' : '暗色'}
-              </small>
-            </summary>
-            <div className="pl-themes sp-formats" role="group" aria-label="圖卡比例">
-              {(['4:5', '9:16', 'free'] as const).map((value) => (
+        </>
+      ) : (
+        !!answered.length && <p>請先選要分享的媒體。</p>
+      )}
+      {!previewOnly && comparison}
+      {import.meta.env.MODE === 'production-play' && !previewOnly && !comparing &&
+        <ScalePublic answers={ratings} period={period} />}
+      {!!rows.length && (
+        <details
+          open={settingsOpen}
+          onToggle={(e) => {
+            if (e.target !== e.currentTarget) return
+            setSettingsOpen(e.currentTarget.open)
+            if (e.currentTarget.open) showSection(e)
+            else e.currentTarget.closest('dialog')?.scrollTo(0, 0)
+          }}
+          className="pl-detail sp-settings"
+        >
+          <summary>
+            圖卡設定{' '}
+            <small>
+              {format === 'free' ? '自由高度' : format} · {theme === 'light' ? '亮色' : '暗色'}
+            </small>
+          </summary>
+          <div className="pl-themes sp-formats" role="group" aria-label="圖卡比例">
+            {(['4:5', '9:16', 'free'] as const).map((value) => (
+              <button
+                key={value}
+                aria-pressed={format === value}
+                onClick={() => {
+                  setFormat(value)
+                  report('')
+                }}
+              >
+                {value === 'free' ? '自由高度' : value === '4:5' ? '4:5 貼文' : '9:16 限動'}
+              </button>
+            ))}
+          </div>
+          <div className="pl-row sp-mode">
+            <div className="pl-themes" role="group" aria-label="圖卡背景">
+              {(['light', 'dark'] as const).map((value) => (
                 <button
                   key={value}
-                  aria-pressed={format === value}
+                  aria-pressed={theme === value}
                   onClick={() => {
-                    setFormat(value)
+                    setTheme(value)
                     report('')
                   }}
                 >
-                  {value === 'free' ? '自由高度' : value === '4:5' ? '4:5 貼文' : '9:16 限動'}
+                  {value === 'light' ? <Sun size={17} /> : <Moon size={17} />}
+                  {value === 'light' ? '亮色' : '暗色'}
                 </button>
               ))}
             </div>
-            <div className="pl-row sp-mode">
-              <div className="pl-themes" role="group" aria-label="圖卡背景">
-                {(['light', 'dark'] as const).map((value) => (
-                  <button
-                    key={value}
-                    aria-pressed={theme === value}
-                    onClick={() => {
-                      setTheme(value)
-                      report('')
-                    }}
-                  >
-                    {value === 'light' ? <Sun size={17} /> : <Moon size={17} />}
-                    {value === 'light' ? '亮色' : '暗色'}
-                  </button>
-                ))}
-              </div>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={logos}
-                  onChange={(e) => {
-                    setLogos(e.target.checked)
+            <label>
+              <input
+                type="checkbox"
+                checked={logos}
+                onChange={(e) => {
+                  setLogos(e.target.checked)
+                  report('')
+                }}
+              />
+              Logo
+            </label>
+          </div>
+          {logos && (
+            <div className="pl-row sp-variants">
+              <span>全部 Logo</span>
+              <div className="pl-themes" role="group" aria-label="全名 Logo">
+                <button
+                  aria-pressed={allFull}
+                  onClick={() => {
+                    setFull(new Set(media.map((m) => m.id)))
                     report('')
                   }}
-                />
-                Logo
-              </label>
+                >
+                  全名
+                </button>
+                <button
+                  aria-pressed={allCompact}
+                  onClick={() => {
+                    setFull(new Set())
+                    report('')
+                  }}
+                >
+                  圖示
+                </button>
+              </div>
             </div>
-            {logos && (
-              <div className="pl-row sp-variants">
-                <span>全部 Logo</span>
-                <div className="pl-themes" role="group" aria-label="全名 Logo">
-                  <button
-                    aria-pressed={allFull}
-                    onClick={() => {
-                      setFull(new Set(media.map((m) => m.id)))
-                      report('')
-                    }}
-                  >
-                    全名
-                  </button>
-                  <button
-                    aria-pressed={allCompact}
-                    onClick={() => {
-                      setFull(new Set())
-                      report('')
-                    }}
-                  >
-                    圖示
-                  </button>
-                </div>
+          )}
+          {logos && (
+            <details onToggle={showSection} className="pl-detail sp-logos">
+              <summary>逐家調整 Logo</summary>
+              {!error && (
+                <button
+                  className="pl-link sp-inspect"
+                  aria-label="放大核對圖卡"
+                  disabled={!ready}
+                  onClick={inspect}
+                >
+                  <Maximize size={16} /> 放大
+                </button>
+              )}
+              <div className="sp-select">
+                {rows.map(({ id, name }) => (
+                  <div key={id} className="sp-choice">
+                    <span>{name}</span>
+                    <img
+                      alt=""
+                      className={full.has(id) && paleMarks.has(id) ? 'sp-pale' : undefined}
+                      src={markSource(id, full.has(id))}
+                    />
+                    <button
+                      className="pl-link"
+                      aria-label={(full.has(id) ? '全名' : '圖示') + '，切換' + name + ' Logo'}
+                      aria-pressed={full.has(id)}
+                      onClick={() => switchMark(id)}
+                    >
+                      {full.has(id) ? '全名' : '圖示'} <ArrowLeftRight size={14} aria-hidden />
+                    </button>
+                  </div>
+                ))}
               </div>
-            )}
-            {logos && (
-              <details onToggle={showSection} className="pl-detail sp-logos">
-                <summary>逐家調整 Logo</summary>
-                <div className="sp-select">
-                  {rows.map(({ id, name }) => (
-                    <div key={id} className="sp-choice">
-                      <span>{name}</span>
-                      <button
-                        className="pl-link"
-                        aria-label={(full.has(id) ? '全名' : '圖示') + '，切換' + name + ' Logo'}
-                        aria-pressed={full.has(id)}
-                        onClick={() => switchMark(id)}
-                      >
-                        {full.has(id) ? '全名' : '圖示'}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            )}
-            <details onToggle={showSection} className="pl-detail sp-data">
-              <summary>流量占比與來源</summary>
-              <p>左右各按五段流量占比繪製。每欄以已選且有資料的總量為分母，缺值不計。</p>
-              <p>
-                左欄 ·{' '}
-                <a href="https://site.observe.tw/api/" target="_blank" rel="noreferrer">
-                  網站雷達
-                </a>{' '}
-                {stats.webPeriod ?? '暫缺'}，{stats.web.count}{' '}
-                家台灣月造訪估值，可能含非新聞頁。母子網域同選只計母網域。
-              </p>
-              <p>
-                右欄 ·{' '}
-                <a href="https://youtube.observe.tw/api/" target="_blank" rel="noreferrer">
-                  有影儀表板
-                </a>{' '}
-                {stats.ytPeriod ?? '暫缺'}，{stats.yt.count} 家全球觀看淨增（{stats.channels} / {stats.mapped}{' '}
-                個頻道）。取相鄰月底累計差，含舊片，受刪片影響。同家頻道合計為負時標「淨減」，不計入占比。
-              </p>
-              <p>兩欄地區與單位不同，無法推算支持率。圖示權利歸各媒體。</p>
-              <p>{description}</p>
-              <div className="sp-volume">
-                <b>媒體</b>
-                <b>造訪（萬）</b>
-                <b>觀看（萬）</b>
-              </div>
-              {stats.values.map((v) => (
-                <div className="sp-volume" key={v.id}>
-                  <span>{v.name}</span>
-                  <span>{v.web === null ? (v.overlaps ? '已合併' : '—') : volume(v.web * 100)}</span>
-                  <span>{v.yt === null ? (v.declined ? '淨減' : '—') : volume(v.yt / 10000)}</span>
-                </div>
-              ))}
             </details>
+          )}
+          <details onToggle={showSection} className="pl-detail sp-data">
+            <summary>流量占比與來源</summary>
+            <p>左右各按五段流量占比繪製。每欄以已選且有資料的總量為分母，缺值不計。</p>
+            <p>
+              左欄 ·{' '}
+              <a href="https://site.observe.tw/api/" target="_blank" rel="noreferrer">
+                網站雷達
+              </a>{' '}
+              {stats.webPeriod ?? '暫缺'}，{stats.web.count}{' '}
+              家台灣月造訪估值，可能含非新聞頁。母子網域同選只計母網域。
+            </p>
+            <p>
+              右欄 ·{' '}
+              <a href="https://youtube.observe.tw/api/" target="_blank" rel="noreferrer">
+                有影儀表板
+              </a>{' '}
+              {stats.ytPeriod ?? '暫缺'}，{stats.yt.count} 家全球觀看淨增（{stats.channels} / {stats.mapped}{' '}
+              個頻道）。取相鄰月底累計差，含舊片，受刪片影響。同家頻道合計為負時標「淨減」，不計入占比。
+            </p>
+            <p>兩欄地區與單位不同，無法推算支持率。圖示權利歸各媒體。</p>
+            <p>{description}</p>
+            <div className="sp-volume">
+              <b>媒體</b>
+              <b>造訪（萬）</b>
+              <b>觀看（萬）</b>
+            </div>
+            {stats.values.map((v) => (
+              <div className="sp-volume" key={v.id}>
+                <span>{v.name}</span>
+                <span>{v.web === null ? (v.overlaps ? '已合併' : '—') : volume(v.web * 100)}</span>
+                <span>{v.yt === null ? (v.declined ? '淨減' : '—') : volume(v.yt / 10000)}</span>
+              </div>
+            ))}
           </details>
-        </>
-      ) : (
-        <p>{answered.length ? '請先選要分享的媒體。' : '填一家就能做圖卡。'}</p>
+        </details>
       )}
-      <details
-        onToggle={showSection}
-        className="pl-detail sp-friends"
-        ref={friends}
-        onKeyDown={(e) => {
-          if (e.key !== 'Escape' || e.nativeEvent.isComposing || !(e.target instanceof HTMLTextAreaElement))
-            return
-          e.preventDefault()
-          e.currentTarget.querySelector('summary')?.focus()
-        }}
-      >
-        <summary>文字卡與朋友比對</summary>
-        {rows.length > 0 && (
-          <>
-            <label htmlFor="sp-copy">我的文字卡 · 不含署名</label>
-            <textarea
-              id="sp-copy"
-              aria-label="你的量尺文字卡"
-              readOnly
-              rows={Math.min(rows.length + 6, 12)}
-              value={text}
-              onFocus={(e) => e.target.select()}
-            />
-            <button className="pl-btn" onClick={copy}>
-              <Copy size={16} />
-              複製文字卡
-            </button>
-            <small role="status">{copyStatus}</small>
-          </>
-        )}
-        <Compare ratings={ratings} period={period} />
-      </details>
       {remaining === 0 && (
         <button className="pl-link sp-return" onClick={close}>
           <ArrowLeft size={16} aria-hidden /> 檢查答案

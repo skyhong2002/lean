@@ -1,5 +1,5 @@
 import { playData } from './server/load-play.ts'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { MEDIA } from './src/catalog.ts'
 import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
@@ -25,12 +25,31 @@ function localIcons() {
 export default defineConfig(({ command, mode }) => {
   const withIcons = command === 'build' && mode === 'with-icons'
   const play = command === 'build' && mode === 'play'
+  const productionPlay = mode === 'production-play'
+  const account = mode === 'account'
+  const marks = productionPlay && process.env.LEAN_MARKS_DIR
+    ? readdirSync(process.env.LEAN_MARKS_DIR).filter(name => /^[a-z0-9_-]+\.png$/.test(name))
+    : []
   const reader = mode === 'live' || mode === 'lab'
   return {
     publicDir: play ? false : 'public',
-    define: { __LEAN_ICONS__: JSON.stringify(withIcons ? localIcons() : {}) },
-    build: { outDir: play ? 'private/play' : reader ? 'private/' + mode : withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist' },
+    define: {
+      __LEAN_ICONS__: JSON.stringify(withIcons ? localIcons() : {}),
+      __LEAN_WORDMARKS__: JSON.stringify(marks),
+    },
+    build: {
+      outDir: productionPlay || account || reader || play ? 'private/' + mode : withIcons ? 'private/preview' : mode === 'research' ? 'private/research' : 'dist',
+    },
     plugins: [
+      productionPlay && {
+        name: 'lean-production-play',
+        transformIndexHtml: {
+          order: 'pre',
+          handler: html => html.replace('/src/main.tsx', '/src/play/main.tsx')
+            .replace(/<meta name="description".*?>/, '<meta name="description" content="滑動媒體字標，排出你眼中的政治報導光譜，也能從夯到拉評價媒體，和朋友交換圖卡。"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/pwa/icon-192.png">')
+            .replace('<div id="root"></div>', '<div id="root"><p role="status" style="margin:3rem auto;text-align:center">正在讀取媒體名單…</p></div>'),
+        },
+      },
       play && {
         name: 'lean-local-play',
         transformIndexHtml: {
