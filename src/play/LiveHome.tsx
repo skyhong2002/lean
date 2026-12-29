@@ -35,7 +35,7 @@ import './LiveHome.css'
 
 type Drafts = { answers: Ratings; period: string; ratings: Record<string, number> }
 type HomeProps = Drafts & {
-  friends: () => void
+  friends: (tier: boolean, ids?: string[]) => void
   initialTier: boolean
   roundIds?: string[]
   roundComplete?: boolean
@@ -423,7 +423,7 @@ export function LiveHome({
         讀者統計
       </button>
       <button onClick={toList}>媒體名單</button>
-      <button onClick={friends}>朋友對照</button>
+      <button onClick={() => friends(tier, validInvite)}>朋友對照</button>
       <button onClick={sources}>來源對照</button>
       <button onClick={guide}>玩法與說明</button>
     </>

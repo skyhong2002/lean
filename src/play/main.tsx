@@ -1054,9 +1054,9 @@ function Play() {
         answers={answers}
         period={period}
         ratings={ranking}
-        friends={() => {
-          rememberTierHome(false)
-          startRound(false)
+        friends={(toTier, ids) => {
+          rememberTierHome(toTier)
+          startRound(toTier, undefined, ids)
           open('friends')
         }}
         roundIds={roundIds}
@@ -1097,6 +1097,7 @@ function Play() {
           round={production ? {
             batch,
             include,
+            onCompareEntry: panel === 'friends' ? () => open(undefined) : undefined,
             nextCount: upcoming.length,
             more: () => startRound(true, undefined, upcoming),
             scale: () => {

@@ -517,7 +517,7 @@
   flex-wrap: wrap;
 }
 .dh-ai summary .dh-outlets,
-.dh-splits summary > span:first-of-type {
+.dh-splits summary > strong + span {
   margin-left: auto;
   color: var(--dim);
   font-size: 14px;

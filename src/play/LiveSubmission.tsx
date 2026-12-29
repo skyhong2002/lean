@@ -178,7 +178,10 @@ function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck
     let current = true
     const update = (event: Event) => {
       const detail = (event as CustomEvent).detail
-      if (detail?.kind === kind && detail?.source !== instance) retry()
+      if (detail?.kind === kind && detail?.source !== instance) {
+        message('')
+        retry()
+      }
     }
     window.addEventListener('lean-live-change', update)
     setMine(undefined)

@@ -134,7 +134,9 @@ export function liveVotes(db: DatabaseSync, key: Buffer, enabled: Record<LiveKin
         for (const [id, value] of Object.entries(answers)) {
           if (votes[id]?.value !== value) votes[id] = { value, submittedAt: now }
         }
-        store(user, kind, LIVE_POLICY, revision + 1, votes)
+        // Once cleanup removes the row, start a new revision range. An old
+        // tab must not be able to withdraw or overwrite the next ballot.
+        store(user, kind, LIVE_POLICY, row ? revision + 1 : now, votes)
       } else if (row?.payload) {
         // Erase answers immediately. Retain the revision to reject stale writes,
         // without extending the original expiry or creating a row for a nonvoter.

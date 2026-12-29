@@ -167,21 +167,24 @@ it('shows one vote immediately, merges per outlet, isolates accounts and games, 
   const second = await login('other')
   expect(device.id).toBe(first.id)
   expect(await result(scale, first)).toEqual({ active: true, answers: {}, revision: 0 })
-  expect(await result(scale, first, submit)).toEqual({ active: true, answers: { musou: 0 }, revision: 1 })
+  const saved = await result(scale, first, submit)
+  const rev = saved.revision
+  expect(rev).toBeGreaterThan(0)
+  expect(saved).toEqual({ active: true, answers: { musou: 0 }, revision: rev })
   const firstRow = { mediaId: 'musou', counts: [1, 0, 0, 0, 0] }
   expect(await result('live/scale')).toEqual({ active: true, rows: [firstRow] })
   expect(await result('live/tiers')).toEqual({ active: true, rows: [] })
   expect(await result(scale, second)).toEqual({ active: true, answers: {}, revision: 0 })
   expect((await request(scale, device, submit)).status).toBe(409)
-  expect(await result(scale, device, { ...submit, revision: 1, answers: { cna: 4 } })).toEqual({
+  expect(await result(scale, device, { ...submit, revision: rev, answers: { cna: 4 } })).toEqual({
     active: true,
     answers: { musou: 0, cna: 4 },
-    revision: 2,
+    revision: rev + 1,
   })
-  expect(await result(scale, first, { ...submit, revision: 2, answers: { musou: 2 } })).toEqual({
+  expect(await result(scale, first, { ...submit, revision: rev + 1, answers: { musou: 2 } })).toEqual({
     active: true,
     answers: { musou: 2, cna: 4 },
-    revision: 3,
+    revision: rev + 2,
   })
   await result(scale, second, submit)
   await result(tiers, first, submit)
@@ -192,9 +195,9 @@ it('shows one vote immediately, merges per outlet, isolates accounts and games, 
       { mediaId: 'musou', counts: [1, 0, 1, 0, 0] },
     ],
   })
-  expect((await request(scale, device, 'DELETE', { 'x-lean-revision': '1' })).status).toBe(409)
-  expect(await withdraw(scale, device, 3)).toEqual({ active: true, answers: {}, revision: 4 })
-  expect((await request(scale, first, { ...submit, revision: 3 })).status).toBe(409)
+  expect((await request(scale, device, 'DELETE', { 'x-lean-revision': String(rev) })).status).toBe(409)
+  expect(await withdraw(scale, device, rev + 2)).toEqual({ active: true, answers: {}, revision: rev + 3 })
+  expect((await request(scale, first, { ...submit, revision: rev + 2 })).status).toBe(409)
   expect(await result('live/scale')).toEqual({ active: true, rows: [firstRow] })
   expect(await result('live/tiers')).toEqual({ active: true, rows: [firstRow] })
   await result('account/delete', first, { confirm: 'DELETE' })
@@ -206,38 +209,38 @@ it('shows one vote immediately, merges per outlet, isolates accounts and games, 
 it('preserves existing results and withdrawals while submissions are paused or the source is down', async () => {
   const first = await login()
   expect((await request(scale, first, { ...submit, answers: { pts: 2 } })).status).toBe(400)
-  await result(scale, first, submit)
-  await result(tiers, first, submit)
+  const { revision: rev } = await result(scale, first, submit)
+  const { revision: tierRev } = await result(tiers, first, submit)
   vi.setSystemTime(start + 6000)
   upstream.mockRejectedValue(Error('offline'))
-  expect((await request(scale, first, { ...submit, revision: 1 })).status).toBe(503)
-  expect(await withdraw(scale, first, 1)).toEqual({ active: true, answers: {}, revision: 2 })
+  expect((await request(scale, first, { ...submit, revision: rev })).status).toBe(503)
+  expect(await withdraw(scale, first, rev)).toEqual({ active: true, answers: {}, revision: rev + 1 })
   await app.close()
   await serve(false)
   expect(await result('live/tiers')).toEqual({
     active: false,
     rows: [{ mediaId: 'musou', counts: [1, 0, 0, 0, 0] }],
   })
-  expect((await request(tiers, first, { ...submit, revision: 1 })).status).toBe(403)
-  expect(await withdraw(tiers, first, 1)).toEqual({ active: false, answers: {}, revision: 2 })
+  expect((await request(tiers, first, { ...submit, revision: tierRev })).status).toBe(403)
+  expect(await withdraw(tiers, first, tierRev)).toEqual({ active: false, answers: {}, revision: tierRev + 1 })
   expect(await result('live/tiers')).toEqual({ active: false, rows: [] })
   expect(upstream).toHaveBeenCalledTimes(2)
 })
 
 it('keeps withdrawal available when submissions are rate limited', async () => {
   const first = await login()
-  await result(scale, first, submit)
+  const { revision: rev } = await result(scale, first, submit)
   for (let i = 0; i < 59; i++)
     expect((await request(scale, first, { ...submit, consent: false })).status).toBe(400)
-  expect((await request(scale, first, { ...submit, revision: 1 })).status).toBe(429)
-  expect(await withdraw(scale, first, 1)).toEqual({ active: true, answers: {}, revision: 2 })
+  expect((await request(scale, first, { ...submit, revision: rev })).status).toBe(429)
+  expect(await withdraw(scale, first, rev)).toEqual({ active: true, answers: {}, revision: rev + 1 })
 })
 
 it.each(['logout', 'withdraw'])(
   'rejects stale submissions after concurrent %s during catalog lookup',
   async (action) => {
     const first = await login()
-    await result(scale, first, submit)
+    const { revision: rev } = await result(scale, first, submit)
     vi.setSystemTime(start + 6000)
     let release!: (response: Response) => void
     upstream.mockImplementationOnce(
@@ -246,11 +249,11 @@ it.each(['logout', 'withdraw'])(
           release = resolve
         }),
     )
-    const pending = request(scale, first, { ...submit, answers: { musou: 1 }, revision: 1 })
+    const pending = request(scale, first, { ...submit, answers: { musou: 1 }, revision: rev })
     await vi.waitFor(() => expect(upstream).toHaveBeenCalledTimes(2))
     try {
       if (action === 'logout') await result('logout', first, {})
-      else await withdraw(scale, first, 1)
+      else await withdraw(scale, first, rev)
     } finally {
       release(catalog())
     }
@@ -264,9 +267,9 @@ it.each(['logout', 'withdraw'])(
 
 it('encrypts submissions and expires each outlet 90 days after its own update, including cached totals', async () => {
   const first = await login()
-  await result(scale, first, submit)
+  const { revision: rev } = await result(scale, first, submit)
   vi.setSystemTime(start + day)
-  await result(scale, first, { ...submit, revision: 1, answers: { cna: 1, musou: 0 } })
+  await result(scale, first, { ...submit, revision: rev, answers: { cna: 1, musou: 0 } })
   const db = new DatabaseSync(database)
   try {
     const row = db.prepare('SELECT * FROM live_votes').get()!
@@ -279,7 +282,7 @@ it('encrypts submissions and expires each outlet 90 days after its own update, i
     expect((await result('live/scale')).rows).toEqual([{ mediaId: 'cna', counts: [0, 1, 0, 0, 0] }])
     live.cleanup()
     const refreshed = await login()
-    expect(await result(scale, refreshed)).toEqual({ active: true, answers: { cna: 1 }, revision: 2 })
+    expect(await result(scale, refreshed)).toEqual({ active: true, answers: { cna: 1 }, revision: rev + 1 })
     vi.setSystemTime(start + 91 * day)
     expect((await result('live/scale')).rows).toEqual([])
     live.cleanup()
@@ -336,6 +339,18 @@ it.each(['scale', 'tiers', 'community'] as const)(
   },
 )
 
+it('rejects a previous vote’s revision after expiry, cleanup and a fresh submission', async () => {
+  const old = await result(scale, await login(), submit)
+  vi.setSystemTime(start + 90 * day)
+  await app.close()
+  await serve()
+  const user = await login()
+  const current = await result(scale, user, { ...submit, answers: { cna: 1 } })
+  expect((await request(scale, user, 'DELETE', { 'x-lean-revision': String(old.revision) })).status).toBe(409)
+  expect((await request(scale, user, { ...submit, revision: old.revision })).status).toBe(409)
+  expect(await result(scale, user)).toEqual(current)
+})
+
 it('does not extend retention or fabricate a record when withdrawing', async () => {
   const user = await login()
   await withdraw(scale, user, 0)
@@ -343,10 +358,10 @@ it('does not extend retention or fabricate a record when withdrawing', async () 
   try {
     const record = db.prepare('SELECT payload,next_expiry FROM live_votes')
     expect(record.get()).toBeUndefined()
-    await result(scale, user, submit)
+    const { revision } = await result(scale, user, submit)
     vi.setSystemTime(start + day * 89)
     const again = await login()
-    await withdraw(scale, again, 1)
+    await withdraw(scale, again, revision)
     expect(record.get()).toEqual({ payload: null, next_expiry: start + day * 90 })
     vi.setSystemTime(start + day * 90)
     liveVotes(db, key, { scale: true, tiers: true }).cleanup()

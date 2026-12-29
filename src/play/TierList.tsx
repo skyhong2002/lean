@@ -102,6 +102,7 @@ type Props = {
   round?: {
     batch: Outlet[]
     include: (id: string) => void
+    onCompareEntry?: () => void
     nextCount: number
     more: () => void
     scale: () => void
@@ -331,6 +332,19 @@ export default function TierList({
     open(undefined)
   }
   useSheetBack(isOpen, dismiss)
+  function showFriends() {
+    sawPoster(false)
+    compare(true)
+    open('poster')
+  }
+  // Open after the game mounts so Back dismisses the comparison first.
+  const onCompareEntry = round?.onCompareEntry
+  useLayoutEffect(() => {
+    if (onCompareEntry) {
+      onCompareEntry()
+      showFriends()
+    }
+  }, [onCompareEntry])
   useLayoutEffect(() => {
     if (panel === undefined) {
       // Restore before paint so the next Tab or arrow cannot lose its target.
@@ -575,11 +589,7 @@ export default function TierList({
             className="tp-button"
             data-resume={!!draft.friend}
             aria-haspopup="dialog"
-            onClick={() => {
-              sawPoster(false)
-              compare(true)
-              open('poster')
-            }}
+            onClick={showFriends}
           >
             <UsersRound size={18} aria-hidden />
             {draft.friend ? '繼續比對' : '和朋友比'}

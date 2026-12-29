@@ -147,6 +147,10 @@ try {
         window.dispatchEvent(new Event('lean-live-change'))
       })
     const escape = () => page.keyboard.press('Escape')
+    const compare = async () => {
+      if (mobile) await page.getByRole('button', { name: '開啟導覽選單' }).click()
+      await page.getByRole('button', { name: '朋友對照' }).click()
+    }
     await expect(q('.dh-message')).toContainText('還沒有評分')
     await expect(q('.dh-column')).toHaveCount(5)
     await expect(q('.dh-bar')).toHaveCount(0)
@@ -184,6 +188,10 @@ try {
     await expect(q('.live-notice')).toContainText('已提交 1 家')
     await expect(q('.dh-total strong')).toHaveText('1')
     await expect(q('.dh-bar')).toHaveCount(1)
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('lean-live-change', { detail: { kind: 'scale', source: 'poster' } }))
+    })
+    await expect(q('.live-notice')).toBeEmpty()
     await q('.live-sent summary').click()
     await expect(q('.live-sent li')).toHaveCount(1)
     provider = null
@@ -195,6 +203,9 @@ try {
     await expect(q('.live-submission a[href="/auth/google"]')).toBeVisible()
     await expect(q('.live-sent')).toHaveCount(0)
     await escape()
+    const initial = q('.dh-splits summary .pl-initial').first()
+    await expect(initial).toBeVisible()
+    assert.equal(await initial.evaluate((el) => getComputedStyle(el).marginLeft), '0px')
     await q('.dh-splits summary').first().click()
     await expect(q('.dh-splits dd')).toHaveText(['1 筆', '0 筆', '0 筆', '0 筆', '0 筆'])
     active = false
@@ -254,11 +265,21 @@ try {
       }
       await expect(q('.tl-members button')).toHaveCount(1)
       await expect(q('.tl-instruction')).toContainText('連點只算一次')
+    } else {
+      await q('[data-level="1"] .tl-target').click()
+      await expect(q('.tl-members button')).toHaveCount(1)
     }
     tierVotes = false
     await page.goBack()
     await expect(q('.dh-message')).toContainText('還沒有評分')
     await expect(q('.dh-total strong')).toHaveText('0')
+    await compare()
+    await expect(q('dialog[open] .friend-copy')).toContainText('複製評價卡 · 1 家')
+    await page.goBack()
+    await expect(q('.tl-current')).toBeVisible()
+    await expect(q('dialog[open]')).toHaveCount(0)
+    await q('.tl-return .pl-link').first().click()
+    await expect(q('.dh-play')).toContainText('已評 1 / 2')
     while (await q('.dh-directory .dh-more').count()) await q('.dh-directory .dh-more').click()
     await expect(q('.dh-grid button')).toHaveCount(rows.length)
     assert.equal(await overflow(), false)
@@ -275,6 +296,11 @@ try {
     await page.goto(origin + '/play/')
     await expect(q('.slide-card')).toBeVisible()
     await page.goto(origin + '/#/contribute/udn,cna')
+    await expect(q('.dh-play')).toContainText('2 家')
+    await compare()
+    await expect(q('dialog[open] #sp-pasted')).toBeVisible()
+    await escape()
+    await q('.dh-back').click()
     await expect(q('.dh-play')).toContainText('2 家')
     await q('.dh-play').click()
     await expect(q('.slide-card strong')).toContainText('聯合')
