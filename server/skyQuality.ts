@@ -59,8 +59,24 @@ async function reply(response: Response, token: string): Promise<{ model: string
   return { model, output }
 }
 
-// Server-side editorial tool only. The caller must validate the draft and its evidence.
-export async function skyQuality(system: string, input: string, schema: Record<string, unknown>) {
+// Bind one route for a complete comparison, including retries. Never accept a
+// model, prompt or gateway URL from a reader request.
+export function editorialGateway(model = process.env.LEAN_AI_MODEL ?? 'sky-quality') {
+  if (model !== 'sky-quality' && model !== 'sky-fast')
+    throw Error('LEAN_AI_MODEL 須為 sky-quality 或 sky-fast。')
+  return (system: string, input: string, schema: Record<string, unknown>) =>
+    request(model, system, input, schema)
+}
+
+// Keep the older notes-only tool pinned to its original route.
+export const skyQuality = editorialGateway('sky-quality')
+
+async function request(
+  model: 'sky-quality' | 'sky-fast',
+  system: string,
+  input: string,
+  schema: Record<string, unknown>,
+) {
   const url = endpoint()
   const token = await credential()
   const signal = AbortSignal.timeout(90_000)
@@ -72,7 +88,7 @@ export async function skyQuality(system: string, input: string, schema: Record<s
       signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({
-        model: 'sky-quality',
+        model,
         reasoning_effort: 'low',
         max_completion_tokens: 5000,
         messages: [

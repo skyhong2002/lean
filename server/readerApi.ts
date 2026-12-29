@@ -22,7 +22,7 @@ async function ranked(socketPath: string, id: string) {
   return feed.ranking.sites.some(site => site.tagId === id) && feed.media.some(row => row.id === id)
 }
 
-export function createReaderServer(origin: string, config: Preview | { mediaSocket: string }) {
+export function createReaderServer(origin: string, config: Preview | { mediaSocket: string; research?: boolean }) {
   const preview = 'owner' in config ? config : undefined
   if (new URL(origin).origin !== origin || !origin.startsWith('https://') || (preview && !preview.owner))
     throw Error('Invalid reader configuration')
@@ -68,6 +68,7 @@ export function createReaderServer(origin: string, config: Preview | { mediaSock
         }
         if ('mediaSocket' in config) {
           if (typeof input?.id !== 'string' || typeof input.receipt !== 'string') return fail(400)
+          if (!config.research && input.choices !== null) return fail(403)
           const key = digest(input.id + ':' + input.receipt)
           if (input.choices === null) pending.delete(key)
           else {

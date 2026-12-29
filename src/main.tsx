@@ -91,6 +91,9 @@ function useSession(reset: (clearDraft: boolean) => void, onLoginError?: () => v
           setNotice('這個瀏覽器已在另一頁登入，儲存前請確認帳號。')
           reset(false)
         }
+        // Google redirects into a fresh account document, without calling setUser.
+        if (previous && !sessionRef.current && value.user?.provider === 'google')
+          channel.current?.postMessage('recheck')
         setLocked(false)
         bindAccount(value.user)
         sessionRef.current = value
@@ -107,8 +110,8 @@ function useSession(reset: (clearDraft: boolean) => void, onLoginError?: () => v
     function refresh() { if (!document.hidden) void check() }
     if (typeof BroadcastChannel !== 'undefined') {
       channel.current = new BroadcastChannel('lean-session')
-      channel.current.onmessage = () => {
-        if (sessionRef.current?.user) expire()
+      channel.current.onmessage = event => {
+        if (event.data !== 'recheck' && sessionRef.current?.user) expire()
         void check()
       }
     }
@@ -402,6 +405,7 @@ function Previous() {
     {page === 'withdraw' ? <main className="flow account community">
       <h1>撤回舊版回答</h1>
       <p>請用當時送出回答的瀏覽器撤回。撤回不需要登入，也不會刪除帳號裡的作答紀錄。清除網站資料會遺失撤回憑證。</p>
+      <p>曾提交媒體立場或從夯到拉？請到<a className="flow-link" href="/#/withdraw">我的提交與撤回</a>，展開相應玩法。</p>
       <ReaderWithdrawals />
       <Withdrawals />
     </main> : <PreviousAccount />}

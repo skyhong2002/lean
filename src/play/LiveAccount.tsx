@@ -13,7 +13,9 @@ export function LiveAccount() {
           撤回舊版回答 <ArrowUpRight size={14} aria-hidden />
         </a>
       </nav>
-      <p className="pl-muted">舊版回答不會計入新版統計。請用當時送出的瀏覽器撤回，刪除帳號不會一併撤回。</p>
+      <p className="pl-muted">
+        舊版匿名回答不計入即時統計，刪除帳號也不會撤回。請用原瀏覽器在對應玩法撤回，早期複選問卷請選「撤回舊版回答」。
+      </p>
     </>
   )
 }

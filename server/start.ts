@@ -16,6 +16,7 @@ const google = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
   ? { clientId:env.GOOGLE_CLIENT_ID, clientSecret:env.GOOGLE_CLIENT_SECRET, origin } : undefined
 const {server, close} = createApp({origin, database, key, google, contentFile:env.LEAN_CONTENT_FILE,
   scale:env.LEAN_SCALE === '1', trafficFile:env.LEAN_TRAFFIC_FILE,
+  referenceDir:env.LEAN_REFERENCE_DIR, localReferencePreview:env.LEAN_LOCAL_REFERENCE_PREVIEW === '1',
   community:env.LEAN_COMMUNITY === '1', tiers:env.LEAN_TIERS === '1', mediaOrigin:env.LEAN_MEDIA_ORIGIN})
 const socket = env.LEAN_SOCKET
 if (socket) {

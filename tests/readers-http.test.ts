@@ -32,9 +32,29 @@ async function directory(handler: RequestListener) {
 
 const active = JSON.stringify({ ranking: { sites: [{ tagId: vote.id }] }, media: [{ id: vote.id }], validFor: 60000 })
 
+it('serves the archived reader API without accepting new or edited anonymous votes', async () => {
+  const server = createReaderServer(origin, { mediaSocket: 'unused' })
+  const url = await serve(server)
+  const send = (value: unknown) => fetch(url, {
+    method:'POST', headers:{origin,'Content-Type':'application/json'}, body:JSON.stringify(value),
+  })
+  try {
+    expect((await send(vote)).status).toBe(403)
+    expect((await send({...vote,choices:['green','blue']})).status).toBe(403)
+    expect((await send({...vote,choices:null,consent:false})).status).toBe(204)
+    const status = await fetch(url+'/current',{
+      headers:{'X-Lean-Receipt':vote.receipt,'X-Lean-Outlet':vote.id},
+    })
+    expect(await status.json()).toEqual({current:false})
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
+
 it('serves only live aggregates and a receipt check, without Tailscale or account credentials', async () => {
   const api = await directory((_, res) => res.end(active))
-  const server = createReaderServer(origin, api)
+  const server = createReaderServer(origin, { ...api, research: true })
   const url = await serve(server)
   const send = (value: unknown, source = origin) => fetch(url, {
     method: 'POST', headers: { origin: source, 'Content-Type': 'application/json' }, body: JSON.stringify(value),
@@ -81,7 +101,7 @@ it('checks only new and revised answers against the current rank, never delaying
     if (!response) hold(() => res.end(active))
     else res.end(response)
   })
-  const server = createReaderServer(origin, api)
+  const server = createReaderServer(origin, { ...api, research: true })
   const url = await serve(server)
   const send = async (value: unknown) => (await fetch(url, {
     method: 'POST', headers: { origin, 'Content-Type': 'application/json', Cookie: 'private',

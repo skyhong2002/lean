@@ -1,4 +1,5 @@
 import './play.css'
+import { nextRound, outletRound } from './outletRound'
 import { useSheetBack } from './useSheetBack'
 import { createRoot } from 'react-dom/client'
 import { useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react'
@@ -77,12 +78,13 @@ const shortNames: Record<string, string> = {
 }
 const boards = [SlideCard, ScaleBoard]
 const get = (id: string) => media.find((m) => m.id === id)!
+const roster = media.map((m) => m.id)
 const period = observationPeriod()
 type Panel = 'preview' | 'ai' | 'help' | 'news' | 'list' | 'result' | 'friends'
 const titles = {
   preview: '分享圖卡示意',
   ai: 'AI 加題',
-  help: '玩法與匿名說明',
+  help: production ? '玩法與隱私說明' : '玩法與匿名說明',
   news: '報導',
   list: '挑一家媒體',
   result: '預覽圖卡',
@@ -241,22 +243,25 @@ function List({
   jump,
   skippedOnly,
   current,
+  batch,
 }: {
+  batch?: typeof media
   current?: string
   answers: Ratings
   skippedOnly: boolean
   jump: (id: string) => void
 }) {
   const [q, search] = useState('')
-  const [group, filter] = useState(skippedOnly ? 3 : 0)
-  const visible = media.filter(
+  const [group, filter] = useState(skippedOnly ? 3 : batch ? 4 : 0)
+  const options = ['全部', '未填', '已填', '略過', batch ? '本輪' : '前 ' + bundle.ranked.length]
+  const visible = (batch && (group === 4 || (skippedOnly && group === 3)) ? batch : media).filter(
     (m) =>
       [
         true,
         answers[m.id] === undefined,
         typeof answers[m.id] === 'number',
         answers[m.id] === 'skip',
-        bundle.ranked.includes(m.id),
+        !!batch || bundle.ranked.includes(m.id),
       ][group] && matchesMedia(m, q),
   )
   return (
@@ -267,17 +272,22 @@ function List({
         aria-label="搜尋媒體"
         onKeyDown={pickerKey}
         value={q}
-        onChange={(e) => search(e.target.value)}
+        onChange={(e) => {
+          search(e.target.value)
+          if (batch && group === 4 && e.target.value) filter(0)
+        }}
       />
       <div className="pl-themes">
-        {['全部', '未填', '已填', '略過', '前 ' + bundle.ranked.length].map((name, i) => (
+        {options.map((name, i) => (
           <button key={name} aria-pressed={group === i} onClick={() => filter(i)}>
             {name}
           </button>
         ))}
       </div>
       {visible.length ? (
-        <small>{visible.length} 家 · 點選前往作答或修改</small>
+        <small>
+          {visible.length} 家 · {batch && group !== 4 ? '點選會加入本輪' : '點選前往作答或修改'}
+        </small>
       ) : (
         <div className="pl-empty" role="status">
           <p>
@@ -388,6 +398,7 @@ function ClearDrafts({
 
 function Play() {
   const sheetTap = useRef<{ x: number; y: number; time: number; picked: boolean } | undefined>(undefined)
+  const cardTap = useRef<{ x: number; y: number; time: number; picked: boolean } | undefined>(undefined)
   const pressedOutside = useRef(false)
   const interaction = useRef<'answer' | 'skip' | 'pointer' | false>(false)
   // A second tap on a dismissed sheet must not rate or undo whatever was underneath.
@@ -398,7 +409,11 @@ function Play() {
         : event.target instanceof Element && event.target.closest('.slide-skip')
           ? 'skip'
           : 'answer'
-    if (event.type === 'pointerdown') pressedOutside.current = !panel
+    if (event.type === 'pointerdown') {
+      pressedOutside.current = !panel
+      if (production && !panel && mode === 0 && !recap)
+        cardTap.current = { x: event.clientX, y: event.clientY, time: performance.now(), picked: false }
+    }
     if (panel) {
       if (event.type === 'click' && event.detail) {
         // A final answer opens the preview on pointerup. Its delayed synthetic
@@ -459,11 +474,26 @@ function Play() {
   const [round, pickRound] = useState<number>()
   const rounds = bundle.rounds ?? []
   const [panel, open] = useState<Panel | undefined>(() =>
-    !production && (location.hash === '#ai' || document.documentElement.hasAttribute('data-open-ai')) ? 'ai' : undefined,
+    production && location.hash === '#friends'
+      ? 'friends'
+      : !production && (location.hash === '#ai' || document.documentElement.hasAttribute('data-open-ai'))
+        ? 'ai'
+        : undefined,
   )
   const [subject, focus] = useState(id)
-  const [home, showHome] = useState(() => production && !['#tier', '#play', '#board'].includes(location.hash) && !location.pathname.startsWith('/play/'))
-  const [fromTierHome, rememberTierHome] = useState(false)
+  const [home, showHome] = useState(() =>
+    production && !['#tier', '#play', '#board', '#friends'].includes(location.hash) &&
+    !location.pathname.startsWith('/play/'),
+  )
+  const [roundIds, setRoundIds] = useState<string[] | undefined>(() =>
+    production && !home ? outletRound(roster) : undefined,
+  )
+  const batch = roundIds?.map(get) ?? media
+  const [reviewing, review] = useState(false)
+  function include(key: string) {
+    if (roundIds && !roundIds.includes(key)) setRoundIds([...roundIds, key])
+  }
+  const [fromTierHome, rememberTierHome] = useState(() => production && location.hash === '#tier')
   const tierDraft = useTierDraft()
   const [tier, setTier] = useState(
     () => location.hash === '#tier' || document.documentElement.hasAttribute('data-open-tier'),
@@ -529,6 +559,17 @@ function Play() {
   }, [answers, id, jumpId, mode])
   const answered = media.filter((m) => typeof answers[m.id] === 'number')
   const skipped = media.filter((m) => answers[m.id] === 'skip')
+  const roundSkipped = batch.filter((m) => answers[m.id] === 'skip')
+  const roundAnswered = batch.filter((m) => typeof answers[m.id] === 'number')
+  const seenAll = roundAnswered.length + roundSkipped.length === batch.length
+  const tierComplete = batch.every((m) => ranking[m.id] !== undefined || tierDraft.skipped.has(m.id))
+  const recap = production && !home && !tier && seenAll && !reviewing && mode === 0
+  const upcoming = nextRound(roster, (key) =>
+    tier ? ranking[key] !== undefined || tierDraft.skipped.has(key) : answers[key] !== undefined,
+  )
+  useLayoutEffect(() => {
+    if (recap) document.querySelector<HTMLElement>('.round-end h1')?.focus()
+  }, [recap])
   const Board = boards[mode]
   const OtherMode = mode ? GalleryHorizontalEnd : Layers
   const close = () => {
@@ -548,7 +589,29 @@ function Play() {
     sheetTap.current = undefined
     close()
   }
+  function startRound(toTier: boolean, key?: string, ids?: string[]) {
+    if (ids || key || !roundIds) {
+      const batchIds = outletRound(roster, key, ids)
+      setRoundIds(batchIds)
+      const target = key && batchIds.includes(key) ? key : undefined
+      tierDraft.select(toTier ? target : undefined)
+      select((!toTier && target) || batchIds.find((k) => answers[k] === undefined) || batchIds[0])
+      remember(undefined)
+      review(!toTier && !!target && answers[target] !== undefined)
+      setReverted(undefined)
+      locate((n) => n + 1)
+    }
+    toggleSide(true)
+    showHome(false)
+    changeTier(toTier)
+  }
   function dashboard() {
+    // A completed round returns to its summary on the next visit. In-progress
+    // rounds retain their exact card, including an unfinished correction.
+    if (seenAll) review(false)
+    if (tierComplete) tierDraft.select(undefined)
+    if (mode === 1) resumeCards()
+    rememberTierHome(tier)
     setTier(false)
     showHome(true)
     window.scrollTo(0, 0)
@@ -560,18 +623,20 @@ function Play() {
   const boardPick = useRef<number | undefined>(undefined)
   function resumeCards() {
     switchTo(0)
+    if (seenAll) review(false)
     const advance = boardPick.current === jumpId
     boardPick.current = undefined
     if (!advance || answers[id] === undefined) return
-    const i = media.findIndex((m) => m.id === id)
-    const pending = [...media.slice(i + 1), ...media.slice(0, i)].find((m) => answers[m.id] === undefined)
+    review(false)
+    const i = batch.findIndex((m) => m.id === id)
+    const pending = [...batch.slice(i + 1), ...batch.slice(0, i)].find((m) => answers[m.id] === undefined)
     if (pending) select(pending.id)
   }
   function finishBoard() {
     const completed = seenAll && boardPick.current === jumpId
     close()
     resumeCards()
-    if (completed) open(answered.length ? 'result' : 'list')
+    if (completed && !production) open(answered.length ? 'result' : 'list')
   }
   function selectOnBoard(key: string) {
     boardPick.current = jumpId
@@ -610,6 +675,8 @@ function Play() {
         : undefined,
     )
     locate((n) => n + 1)
+    include(last.id)
+    review(last.before !== undefined)
     select(last.id)
     if (last.removedFrom && scope?.pool === last.removedFrom.pool) setScope(last.removedFrom)
     else if (scope && typeof last.before !== 'number') setScope(exclude(scope, last.id))
@@ -621,16 +688,22 @@ function Play() {
     update({ answers: { ...answers, [last.id]: last.before }, history: history.slice(0, -1) })
   }
   function next(key: string, value: Point | 'skip') {
+    review(false)
     const back = resume
     remember(undefined)
     if (back && answers[back] === undefined && key !== back) return select(back)
-    const i = media.findIndex((m) => m.id === key)
-    const remaining = [...media.slice(i + 1), ...media.slice(0, i)]
+    const i = batch.findIndex((m) => m.id === key)
+    const remaining = [...batch.slice(i + 1), ...batch.slice(0, i)]
     const pending =
       remaining.find((m) => answers[m.id] === undefined) ??
-      (answers[key] !== undefined ? remaining.find((m) => answers[m.id] === 'skip') : undefined)
-    if (pending) select(pending.id)
-    else if (answered.some((m) => m.id !== key) || value !== 'skip') open('result')
+      (!production && answers[key] !== undefined ? remaining.find((m) => answers[m.id] === 'skip') : undefined)
+    if (pending) return select(pending.id)
+    if (production) {
+      // The final tap can expose Share, Undo or the next round under a finger.
+      if (!panel && interaction.current === 'pointer') sheetTap.current = cardTap.current
+      return
+    }
+    if (answered.some((m) => m.id !== key) || value !== 'skip') open('result')
     else open('list')
   }
   const item = get(subject)
@@ -649,7 +722,6 @@ function Play() {
       : selection?.includes(id)
         ? '撤答並移出'
         : '撤掉此答'
-  const seenAll = answered.length + skipped.length === media.length
   const fillingSkipped = mode === 0 && seenAll && answers[id] === 'skip'
   const feedback =
     reverted ||
@@ -685,16 +757,18 @@ function Play() {
     window.addEventListener('beforeunload', confirmLeaving)
     return () => window.removeEventListener('beforeunload', confirmLeaving)
   }, [hasDraft, hasTierDraft])
-  const revisit = !!(seenAll && skipped.length && mode === 0)
-  const progress = revisit
-    ? '待補 ' + skipped.length
-    : seenAll
-      ? '已看完'
-      : !first
-        ? answered.length + '/' + media.length
-        : skipped.length
-          ? '略過 ' + skipped.length
-          : '0/' + media.length
+  const revisit = !!(seenAll && roundSkipped.length && mode === 0)
+  const progress = production
+    ? (roundAnswered.length + roundSkipped.length) + '/' + batch.length
+    : revisit
+      ? '待補 ' + skipped.length
+      : seenAll
+        ? '已看完'
+        : !first
+          ? answered.length + '/' + media.length
+          : skipped.length
+            ? '略過 ' + skipped.length
+            : '0/' + media.length
   const editing = mode === 0 && answers[id] !== undefined && !fillingSkipped
   const chosen = answered.filter((m) => !selection || selection.includes(m.id)).length
   // Sample the latest distinct answers in the automatically selected poster.
@@ -708,6 +782,8 @@ function Play() {
   }
   const fixedAll = !!selection && chosen > 0 && chosen === answered.length
   function jumpToMedia(key: string) {
+    include(key)
+    review(answers[key] !== undefined)
     remember(
       mode === 0 && answers[key] !== undefined
         ? (resume ?? (answers[id] === undefined ? id : undefined))
@@ -736,10 +812,10 @@ function Play() {
       aria-label={
         (progress ? '挑媒體 ' + progress + '，' : '挑媒體，') +
         '已填 ' +
-        answered.length +
-        (first && skipped.length > 0 && !seenAll ? ' 家' : ' 家，略過 ' + skipped.length + ' 家') +
+        roundAnswered.length +
+        (first && roundSkipped.length > 0 && !seenAll ? ' 家' : ' 家，略過 ' + roundSkipped.length + ' 家') +
         '，共 ' +
-        media.length +
+        batch.length +
         ' 家，可改答'
       }
     >
@@ -748,7 +824,7 @@ function Play() {
       {!!progress && <small>{progress}</small>}
     </button>
   )
-  const pending = resume ?? media.find((m) => answers[m.id] === undefined)?.id
+  const pending = resume ?? batch.find((m) => answers[m.id] === undefined)?.id
   const editLast = mode === 0 && recent && recent !== id && !reverted
   const displayed = editing ? id : !reverted && feedback ? recent : undefined
   const excluded =
@@ -795,8 +871,8 @@ function Play() {
     }
     rate(key, value)
     if (typeof answers[key] !== 'number' && (id === key || resume === key)) {
-      const index = media.findIndex((m) => m.id === key)
-      const next = [...media.slice(index + 1), ...media.slice(0, index)].find(
+      const index = batch.findIndex((m) => m.id === key)
+      const next = [...batch.slice(index + 1), ...batch.slice(0, index)].find(
         (m) => answers[m.id] === undefined,
       )
       if (id === key) {
@@ -860,7 +936,8 @@ function Play() {
           setScope(undefined)
           setReverted(undefined)
           update({ answers: {}, history: [] })
-          select(media[0].id)
+          select(batch[0].id)
+          review(false)
         }
         if (target !== '立場') {
           tierDraft.change({})
@@ -900,7 +977,7 @@ function Play() {
       tierSkipped={tierDraft.skipped}
       reply={answerFriend}
       startComparing={panel === 'friends'}
-      remaining={!tier && seenAll ? (revisit ? skipped.length : 0) : undefined}
+      remaining={!tier && seenAll ? (revisit ? roundSkipped.length : 0) : undefined}
       previousPool={scope?.pool}
       cleared={scope?.cleared}
       selection={selection}
@@ -971,15 +1048,26 @@ function Play() {
     </Sheet>
   )
   if (home)
-    return <LiveHome initialTier={fromTierHome} answers={answers} period={period} ratings={ranking}
-      start={(toTier, key) => {
-        rememberTierHome(toTier)
-        if (key && toTier) tierDraft.select(key)
-        else if (key) jumpToMedia(key)
-        showHome(false)
-        toggleSide(true)
-        changeTier(toTier)
-      }} />
+    return (
+      <LiveHome
+        initialTier={fromTierHome}
+        answers={answers}
+        period={period}
+        ratings={ranking}
+        friends={() => {
+          rememberTierHome(false)
+          startRound(false)
+          open('friends')
+        }}
+        roundIds={roundIds}
+        roundComplete={fromTierHome ? tierComplete : seenAll}
+        otherRoundComplete={fromTierHome ? seenAll : tierComplete}
+        start={(toTier, key, ids) => {
+          rememberTierHome(toTier)
+          startRound(toTier, key, ids)
+        }}
+      />
+    )
   if (tier)
     return (
       <>
@@ -1006,8 +1094,17 @@ function Play() {
           reply={answerFriend}
           ratings={ranking}
           period={period}
-          returnHome={fromTierHome}
-          close={fromTierHome ? dashboard : () => changeTier(false)}
+          round={production ? {
+            batch,
+            include,
+            nextCount: upcoming.length,
+            more: () => startRound(true, undefined, upcoming),
+            scale: () => {
+              rememberTierHome(false)
+              changeTier(false)
+            },
+          } : undefined}
+          close={production ? dashboard : () => changeTier(false)}
         />
         {otherSheet}
       </>
@@ -1023,14 +1120,14 @@ function Play() {
     >
       {clearedNotice}
       <header className="pl-row pl-top">
-        {production && mode === 0 ? (
+        {production ? (
           <button className="dh-back" aria-label="回首頁看統計" onClick={dashboard}><Wordmark /></button>
         ) : <Wordmark />}
         {mode === 1 && (
           <>
             <button className="pl-link sb-back" onClick={finishBoard}>
               <ArrowLeft size={16} aria-hidden />
-              單張
+              {production && seenAll ? '完成' : '單張'}
             </button>
             {picker}
           </>
@@ -1054,7 +1151,7 @@ function Play() {
         <button
           className={compactBoard ? 'pl-icon' : 'pl-icon pl-link pl-privacy'}
           onClick={() => open('help')}
-          aria-label="匿名與說明，玩法、資料來源與草稿管理"
+          aria-label={production ? '隱私與說明，玩法、資料來源與草稿管理' : '匿名與說明，玩法、資料來源與草稿管理'}
         >
           {compactBoard ? (
             <CircleHelp size={21} aria-hidden />
@@ -1062,7 +1159,7 @@ function Play() {
             <>
               <LockKeyhole size={16} aria-hidden />
               <span>
-                <span>匿名與</span>說明
+                <span>{production ? '隱私與' : '匿名與'}</span>說明
               </span>
             </>
           )}
@@ -1073,7 +1170,42 @@ function Play() {
           <h1>各家媒體偏哪邊？</h1>
         </div>
       )}
-      <Board
+      {recap && (
+        <section className="round-end">
+          <h1 tabIndex={-1}>本輪完成</h1>
+          <p>已填 {roundAnswered.length} 家{roundSkipped.length > 0 && '，略過 ' + roundSkipped.length + ' 家'}</p>
+          <div className="round-list" role="group" aria-label="本輪媒體，點選改答">
+            {batch.map((m) => (
+              <button className="pl-pick" key={m.id} onClick={() => jumpToMedia(m.id)}>
+                <Logo media={m} size={32} />
+                <b>{m.name}</b>
+                <small data-grade={answers[m.id]}>{describe(answers[m.id])}</small>
+                <Pencil size={15} aria-hidden />
+              </button>
+            ))}
+          </div>
+          {!first && (
+            <button className="pl-btn pl-main round-share" onClick={() => open('result')}>
+              {chosen ? '預覽圖卡 · ' + chosen + ' 家' : '選擇分享範圍'} <ArrowRight size={18} aria-hidden />
+            </button>
+          )}
+          <div className="round-actions">
+            {recent && batch.some((m) => m.id === recent) && (
+              <button className="pl-link" onClick={undo} aria-label={'撤銷，' + get(recent).name}>
+                <Undo2 size={16} aria-hidden /> 撤銷
+              </button>
+            )}
+            <button className="pl-link round-home" onClick={dashboard}>回首頁</button>
+            {upcoming.length > 0 && (
+              <button className="pl-btn round-next" onClick={() => startRound(false, undefined, upcoming)}>
+                再玩 {upcoming.length} 家
+              </button>
+            )}
+          </div>
+          <ScalePublic answers={answers} period={period} />
+        </section>
+      )}
+      {!recap && <Board
         draftHint={draftHint}
         key={mode === 0 ? jumpId : 'board'}
         clear={undoRemovesAnswer ? undefined : () => rate(id, undefined)}
@@ -1083,7 +1215,7 @@ function Play() {
         picker={picker}
         period={period}
         jumpId={jumpId}
-        media={media}
+        media={batch}
         ratings={answers}
         current={get(id)}
         select={selectOnBoard}
@@ -1098,8 +1230,8 @@ function Play() {
               }
             : read
         }
-      />
-      <div className="pl-dock" data-empty={!editing && !feedback && first && mode !== 0}>
+      />}
+      {!recap && <div className="pl-dock" data-empty={!editing && !feedback && first && mode !== 0}>
         <span className="pl-sr" role="status" aria-atomic="true">
           {feedback && lastLabel ? lastLabel.name + '，' + lastLabel.status : ''}
         </span>
@@ -1109,11 +1241,15 @@ function Play() {
             預覽分享圖卡 <ArrowRight size={17} aria-hidden />
           </button>
         )}
+        {production && reviewing && seenAll && mode === 0 && (
+          <button className="pl-back" onClick={() => review(false)}>回本輪</button>
+        )}
         {editing && pending && (
           <button
             className="pl-back"
             aria-description={reverted ? '回到未填的' + get(pending).name : undefined}
             onClick={() => {
+              review(false)
               select(pending)
               remember(undefined)
               setReverted(undefined)
@@ -1138,7 +1274,7 @@ function Play() {
                 data-point={recent && !reverted ? answers[recent] : undefined}
                 key={history.length}
               >
-                {!editing &&
+                {!editing && !(production && reviewing && seenAll) &&
                   (editLast ? (
                     <button
                       className="pl-edit"
@@ -1147,6 +1283,7 @@ function Play() {
                       }
                       aria-description={shortNames[lastLabel!.name] ? lastLabel!.name : undefined}
                       onClick={() => {
+                        include(recent)
                         remember(id)
                         select(recent)
                       }}
@@ -1220,8 +1357,8 @@ function Play() {
             </span>
           </button>
         )}
-      </div>
-      {paired && !showSide && (
+      </div>}
+      {!recap && paired && !showSide && (
         <aside
           className="pl-directory"
           aria-label="挑媒體"
@@ -1234,6 +1371,7 @@ function Play() {
           }}
         >
           <List
+            batch={production ? batch : undefined}
             answers={answers}
             current={id}
             skippedOnly={false}
@@ -1244,7 +1382,7 @@ function Play() {
           />
         </aside>
       )}
-      {paired && showSide && panel !== 'news' && (
+      {!recap && paired && showSide && panel !== 'news' && (
         <aside className="pl-rail" aria-label={get(id).name + '的報導'}>
           <Reference key={id} item={get(id)} period={period} close={() => toggleSide(false)} inline />
         </aside>
@@ -1356,7 +1494,7 @@ function Play() {
               }
             />
           )}
-          {panel === 'list' && <List answers={answers} skippedOnly={revisit} jump={jumpToMedia} />}
+          {panel === 'list' && <List batch={production ? batch : undefined} answers={answers} skippedOnly={revisit} jump={jumpToMedia} />}
           {panel === 'preview' && (
             <div className="pl-sample">
               <canvas

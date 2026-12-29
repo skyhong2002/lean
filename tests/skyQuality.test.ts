@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { skyQuality } from '../server/skyQuality.ts'
+import { editorialGateway, skyQuality } from '../server/skyQuality.ts'
 
 const schema = { type: 'object', additionalProperties: false, properties: {} }
 const invoke = () => skyQuality('限定材料', '私人測試輸入', schema)
@@ -15,6 +15,7 @@ function response(content = '{}', reason = 'stop') {
 
 beforeEach(() => {
   vi.stubEnv('LEAN_AI_BASE_URL', undefined)
+  vi.stubEnv('LEAN_AI_MODEL', undefined)
   vi.stubEnv('LEAN_AI_KEY_FILE', undefined)
   vi.stubEnv('LEAN_AI_KEY', 'fake-lean-token')
   vi.stubGlobal(
@@ -28,6 +29,26 @@ afterEach(() => {
 })
 
 describe('sky-quality gateway', () => {
+  it('全文比較整批固定同一路由，未指定使用 sky-quality，拒絕其他模型', async () => {
+    const standard = editorialGateway()
+    vi.stubEnv('LEAN_AI_MODEL', 'sky-fast')
+    const fast = editorialGateway()
+    vi.stubEnv('LEAN_AI_MODEL', 'unknown')
+    expect(() => editorialGateway()).toThrow('LEAN_AI_MODEL')
+    expect(fetch).not.toHaveBeenCalled()
+    for (const ask of [standard, fast, fast]) {
+      await expect(ask('選材', '文字', schema)).resolves.toEqual({
+        model: 'resolved/ai-model-1.0',
+        output: {},
+      })
+    }
+    expect(vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)).model)).toEqual([
+      'sky-quality',
+      'sky-fast',
+      'sky-fast',
+    ])
+  })
+
   it('只指定 sky-quality，傳入嚴格 schema 與兩則訊息，保留實際回覆模型', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout')
     try {

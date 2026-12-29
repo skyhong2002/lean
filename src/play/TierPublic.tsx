@@ -7,6 +7,7 @@ import { Logo, matchesMedia, media } from './Logo'
 import { labels as scaleLabels, type Ratings as ScaleRatings } from './scale'
 import { tierColors, tierLabels } from './tierPoster'
 import { useSheetBack } from './useSheetBack'
+import { LiveSubmission } from './LiveSubmission'
 import './TierPublic.css'
 
 type Ratings = Record<string, number>
@@ -23,7 +24,7 @@ type Snapshot = {
 }
 const surveys = {
   tier: {
-    title: '大家怎麼排',
+    title: import.meta.env.MODE === 'production-play' ? '提交與撤回從夯到拉' : '大家怎麼排',
     version: 'tiers-v1',
     endpoint: '/api/tiers',
     subject: '評價',
@@ -31,7 +32,7 @@ const surveys = {
     colors: tierColors,
   },
   scale: {
-    title: '媒體立場統計與匿名提交',
+    title: import.meta.env.MODE === 'production-play' ? '提交與撤回立場評分' : '媒體立場統計與匿名提交',
     version: 'scale-v1',
     endpoint: '/api/scale',
     subject: '立場標註',
@@ -147,79 +148,11 @@ function published(scope: Scope, snapshot: Snapshot) {
   return { window, reports }
 }
 
-export function PublicResults({ scope, start }: { scope: Scope; start: (id: string) => void }) {
-  const [snapshot, set] = useState<Snapshot>()
-  const [failed, fail] = useState(false)
-  const [attempt, retry] = useState(0)
-  const { endpoint } = surveys[scope]
-  useEffect(() => {
-    const abort = new AbortController()
-    let pending = false
-    async function update() {
-      if (pending || document.hidden) return
-      pending = true
-      const period = observationPeriod()
-      try {
-        const result = await query(
-          endpoint,
-          period,
-          null,
-          AbortSignal.any([abort.signal, AbortSignal.timeout(9000)]),
-        )
-        if (!abort.signal.aborted) {
-          set(result)
-          fail(false)
-        }
-      } catch {
-        if (!abort.signal.aborted) {
-          set(undefined)
-          fail(true)
-        }
-      } finally {
-        pending = false
-      }
-    }
-    void update()
-    const timer = setInterval(update, 30000)
-    document.addEventListener('visibilitychange', update)
-    return () => {
-      abort.abort()
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', update)
-    }
-  }, [endpoint, attempt])
-  if (failed)
-    return (
-      <p role="alert">
-        暫時讀不到統計。
-        <button className="dh-retry" onClick={() => retry(attempt + 1)}>
-          重試
-        </button>
-      </p>
-    )
-  if (!snapshot) return <p role="status">讀取統計中…</p>
-  return <Distribution snapshot={snapshot} scope={scope} ratings={{}} home={start} />
-}
-
-function Distribution({
-  scope,
-  snapshot,
-  ratings,
-  home,
-}: {
-  scope: Scope
-  snapshot: Snapshot
-  ratings: Ratings
-  home?: (id: string) => void
-}) {
+function Distribution({ scope, snapshot, ratings }: { scope: Scope; snapshot: Snapshot; ratings: Ratings }) {
   const [filter, search] = useState('')
   const { colors, labels, subject } = surveys[scope]
   if (snapshot.paused) return <p>群體{subject}暫停發布。</p>
   const { window, reports } = published(scope, snapshot)
-  if (home && (!window || !reports.length))
-    return (
-      <p className="dh-message">尚無通過審核的{subject}。每家滿 20 份並符合隱私門檻後，由人工審核發布。</p>
-    )
   if (!window || !reports.length) return <p>尚無通過審核的公開{subject}。</p>
   const visible = media.flatMap((item) => {
     const report = reports.find((entry) => entry.id === item.id)
@@ -227,12 +160,6 @@ function Distribution({
   })
   return (
     <section>
-      {home && (
-        <strong className="dh-total">
-          {reports.length} 家媒體 · {reports.reduce((n, r) => n + r.total, 0).toLocaleString('zh-TW')} 則
-          {subject}
-        </strong>
-      )}
       <p>
         {date(window.period)} 收件 · {window.recruitment}，不代表整體民意。
       </p>
@@ -246,18 +173,12 @@ function Distribution({
         />
       )}
       {!visible.length && <p role="status">查無該媒體的公開{subject}。</p>}
-      <div className="tp-results" tabIndex={!home && visible.length > 2 ? 0 : undefined}>
+      <div className="tp-results" tabIndex={visible.length > 2 ? 0 : undefined}>
         {visible.map(({ item, id, total, counts }) => (
           <div className="tp-dist" key={id}>
             <div className="pl-row">
               <Logo media={item} size={24} />
-              {home ? (
-                <button className="dh-rate" onClick={() => home(id)} aria-label={'評一評' + item.name}>
-                  {item.name} ↗
-                </button>
-              ) : (
-                <b>{item.name}</b>
-              )}
+              <b>{item.name}</b>
               <small>
                 {total} 份{id in ratings && (scope === 'scale' ? ' · 我選' : ' · 我排') + labels[ratings[id]]}
               </small>
@@ -284,11 +205,118 @@ function Distribution({
   )
 }
 
+// Old answers retain their original, browser-only withdrawal path. Never
+// look up a receipt with a Google session or use it to seed the new totals.
+function LegacyReceipts({
+  scope,
+  current,
+  disabled,
+  changed,
+}: {
+  scope: Scope
+  current?: string
+  disabled?: boolean
+  changed?: () => void
+}) {
+  const { version, subject, endpoint } = surveys[scope]
+  const prefix = 'lean.community.' + version + '.'
+  const [notice, message] = useState('')
+  const [pending, busy] = useState(false)
+  const status = useRef<HTMLDivElement>(null)
+  const [, refresh] = useState(0)
+  useEffect(() => {
+    const storage = (event: StorageEvent) => {
+      if (!event.key || event.key.startsWith(prefix)) refresh((n) => n + 1)
+    }
+    window.addEventListener('storage', storage)
+    return () => window.removeEventListener('storage', storage)
+  }, [prefix])
+
+  async function withdraw(period: string) {
+    if (
+      pending ||
+      disabled ||
+      !window.confirm('撤回 ' + date(period) + ' 提交的整份' + subject + '？本機草稿會保留。')
+    )
+      return
+    busy(true)
+    message('撤回中…')
+    try {
+      const token = receipt(prefix, period)
+      if (!token) return message('找不到原瀏覽器的送件憑證。')
+      const check = await query(endpoint, period, token, AbortSignal.timeout(10000))
+      if (!check.current) {
+        if (!check.withdrawn && !(check.closed === true && check.current === null))
+          return message('暫時查無送件紀錄，保留憑證供稍後確認。')
+        message(check.withdrawn ? '已撤回。' : '本期已結束，查無送件紀錄。')
+      } else {
+        const revision = check.current.revision
+        const response = await fetch(endpoint, {
+          ...request,
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'withdraw', period, version, receipt: token, revision }),
+          signal: AbortSignal.timeout(15000),
+        })
+        const result = await response.json()
+        if (!response.ok || result.ok !== true || result.revision !== revision + 1) throw Error()
+        message('已撤回，本機草稿已保留。')
+      }
+      if (receipt(prefix, period) === token) localStorage.removeItem(prefix + period)
+      changed?.()
+    } catch {
+      message('無法確認結果，保留憑證供稍後確認。')
+    } finally {
+      busy(false)
+      requestAnimationFrame(() => status.current?.focus())
+    }
+  }
+
+  const saved = periods(prefix)
+  if (!saved.length && !notice) return null
+  return (
+    <div className="live-receipts">
+      <b>
+        {import.meta.env.MODE === 'production-play'
+          ? '舊版匿名送件 · 不計入即時統計'
+          : '管理這個瀏覽器的送件'}
+      </b>
+      {saved.map((p) => (
+        <div className="pl-row" key={p}>
+          {date(p)}
+          {p === current && ' · 已提交'}
+          <button
+            type="button"
+            className="pl-link"
+            disabled={pending || disabled}
+            onClick={() => withdraw(p)}
+            aria-label={'撤回 ' + date(p) + ' 的' + subject}
+          >
+            撤回{subject}
+          </button>
+        </div>
+      ))}
+      <div role="status" ref={status} tabIndex={-1}>
+        {notice}
+      </div>
+    </div>
+  )
+}
+
 function Community(props: CommunityProps) {
+  if (import.meta.env.MODE !== 'production-play') return <PrototypeCommunity {...props} />
+  return (
+    <>
+      <LiveSubmission kind={props.scope === 'tier' ? 'tiers' : 'scale'} ratings={props.ratings} />
+      <LegacyReceipts scope={props.scope} />
+    </>
+  )
+}
+
+function PrototypeCommunity(props: CommunityProps) {
   const { scope, ratings } = props
   const { version, endpoint, subject } = surveys[scope]
   const prefix = 'lean.community.' + version + '.'
-  const local = scope === 'scale' ? '本機答案' : '本機排法'
   const [data, setData] = useState<Snapshot>()
   const [failed, fail] = useState(false)
   const [attempt, refresh] = useState(0)
@@ -306,7 +334,6 @@ function Community(props: CommunityProps) {
   const draft = Object.fromEntries(selected.map(({ item, level }) => [item.id, level]))
   const signature = JSON.stringify([version, period, draft, data?.current?.revision])
   const checked = consent === signature
-  const saved = periods(prefix)
   const retry = () => refresh((n) => n + 1)
   useEffect(() => {
     if (pending) return
@@ -364,53 +391,36 @@ function Community(props: CommunityProps) {
     }
   }, [endpoint, prefix, period, pending, attempt])
 
-  async function send(action: 'submit' | 'withdraw', target: string) {
-    const submit = action === 'submit'
-    if (pending || (submit && (!checked || !selected.length || !data?.active || target !== data.period)))
-      return
-    if (
-      !submit &&
-      !window.confirm('撤回 ' + date(target) + ' 提交的整份' + subject + '？' + local + '會保留。')
-    )
-      return
+  async function submit() {
+    if (pending || !checked || !selected.length || !data?.active || period !== data.period) return
     busy(true)
     agree('')
-    message(submit ? '提交中…' : '撤回中…')
+    message('提交中…')
     try {
       // Retain the independent management token before sending, even when the reply gets lost.
-      const create = () => receipt(prefix, target, submit && target === observationPeriod() && !data?.current)
-      const token = navigator.locks ? await navigator.locks.request(prefix + target, create) : create()
-      if (submit && target !== observationPeriod()) return message('觀察期已變更，尚未送出。')
+      const create = () => receipt(prefix, period, period === observationPeriod() && !data.current)
+      const token = navigator.locks ? await navigator.locks.request(prefix + period, create) : create()
+      if (period !== observationPeriod()) return message('觀察期已變更，尚未送出。')
       if (!token) return message('尚未送出，請確認瀏覽器允許儲存管理憑證。')
-      let revision = data?.current?.revision ?? 0
-      if (!submit) {
-        const check = await query(endpoint, target, token, AbortSignal.timeout(10000))
-        if (!check.current) {
-          if (!check.withdrawn && !(check.closed === true && check.current === null))
-            return message('暫時查無送件紀錄，保留憑證供稍後確認。')
-          if (receipt(prefix, target) === token) localStorage.removeItem(prefix + target)
-          return message(check.withdrawn ? '已撤回。' : '本期已結束，查無送件紀錄。')
-        }
-        revision = check.current.revision
-      }
+      const revision = data.current?.revision ?? 0
       const response = await fetch(endpoint, {
         ...request,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action,
-          period: target,
+          action: 'submit',
+          period,
           version,
           receipt: token,
           revision,
-          ...(submit && { consent: true, answers: draft }),
+          consent: true,
+          answers: draft,
         }),
         signal: AbortSignal.timeout(15000),
       })
       const result = await response.json()
       if (!response.ok || result.ok !== true || result.revision !== revision + 1) throw Error()
-      if (!submit && receipt(prefix, target) === token) localStorage.removeItem(prefix + target)
-      message(submit ? '已提交，審核後才可能公開分布。' : '已撤回，' + local + '已保留。')
+      message('已提交，審核後才可能公開分布。')
       setData(undefined)
     } catch {
       message('無法確認結果。請重新讀取後再試。')
@@ -439,26 +449,17 @@ function Community(props: CommunityProps) {
       <div role="status" ref={receiptStatus} tabIndex={-1}>
         {notice}
       </div>
-      {saved.length > 0 && (
-        <details className="pl-detail" open>
-          <summary>管理這個瀏覽器的送件</summary>
-          {saved.map((p) => (
-            <div className="pl-row" key={p}>
-              {date(p)}
-              {p === period && data?.current && ' · 已提交'}
-              <button
-                type="button"
-                className="pl-link"
-                disabled={pending}
-                onClick={() => send('withdraw', p)}
-                aria-label={'撤回 ' + date(p) + ' 的' + subject}
-              >
-                撤回{subject}
-              </button>
-            </div>
-          ))}
-        </details>
-      )}
+      <LegacyReceipts
+        scope={scope}
+        current={data?.current ? period : undefined}
+        disabled={pending}
+        changed={() => {
+          setData(undefined)
+          agree('')
+          message('')
+          retry()
+        }}
+      />
       {data &&
         data.period === period &&
         (period !== observationPeriod() || data.closed ? (
@@ -500,7 +501,7 @@ function Community(props: CommunityProps) {
                 className="pl-btn pl-main"
                 type="button"
                 disabled={pending || !checked}
-                onClick={() => send('submit', period)}
+                onClick={submit}
               >
                 {data.current ? '更新' : '提交'}
                 {subject}

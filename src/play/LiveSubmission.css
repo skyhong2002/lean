@@ -1,0 +1,67 @@
+.live-submission,
+.live-receipts {
+  font-size: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.live-identity {
+  margin: 4px 0 12px;
+  color: var(--dim);
+}
+.live-identity b {
+  color: var(--ink);
+}
+.live-notice:not(:empty) {
+  padding: 8px 12px;
+  background: var(--tint);
+  margin: 8px 0;
+  border-radius: 8px;
+}
+.live-sent {
+  position: relative;
+  margin: 8px 0 12px;
+  border-block: 1px solid var(--line);
+}
+.live-sent summary {
+  padding-right: 88px;
+}
+.live-withdraw {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding-inline: 8px;
+}
+.live-submission .tp-check {
+  /* Show the entire default round, including the fifth choice, on phones. */
+  max-height: max(200px, 26dvh);
+}
+.live-submission p.live-risk {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, #ffab00 16%, var(--paper));
+  color: var(--ink);
+}
+.live-risk svg,
+.live-submission .tp-agree input {
+  flex: none;
+}
+.live-risk svg {
+  margin-top: 2px;
+}
+.live-submission .tp-agree {
+  padding-block: 8px;
+  margin: 6px 0;
+}
+.live-submission .tp-agree input {
+  margin-inline: 0;
+}
+.live-receipts {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-block: 12px;
+}

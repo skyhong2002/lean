@@ -1,4 +1,8 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { liveReference } from '../server/liveReference'
 import {
   analyze,
   checkedBody,
@@ -128,6 +132,13 @@ describe('全文配對', () => {
     await expect(analyze(denied, bundle, verify, ask, fetcher)).rejects.toThrow()
     expect(fetcher).not.toHaveBeenCalled()
   })
+  it('rejects paired reads that resolve to different models', async () => {
+    const expected = vi
+      .fn(ask)
+      .mockResolvedValueOnce({ ...reply(JSON.stringify({ materials: [{}] })), model: 'different' })
+    await expect(analyze(plan, bundle, verify, expected, read)).rejects.toThrow('模型不同')
+    expect(expected).toHaveBeenCalledTimes(2)
+  })
   it('pairs separate title and unabridged body calls without persisting bodies', async () => {
     const spy = vi.fn(ask)
     const round = await analyze(plan, bundle, verify, spy, read)
@@ -193,5 +204,89 @@ describe('全文配對', () => {
     const row = JSON.parse(indexed.input).materials[0]
     expect(row.excerpt).toBe(excerpt)
     expect(row.citations['s1-1']).toBe(excerpt.slice(0, 48).trim())
+  })
+})
+
+describe('AI 文章參考與統計隔離', () => {
+  const local = { origin: 'http://127.0.0.1:8787', host: '127.0.0.1:8787', remoteAddress: '127.0.0.1' }
+  const permit = { ...license, reference: '文章觀察可公開', expiresAt: expiresAt - 1000 }
+  const save = (directory: string, file: string, value: unknown) =>
+    writeFile(join(directory, file + '.json'), JSON.stringify(value))
+
+  async function snapshot(directory: string, selection: Plan) {
+    const rounds = [await analyze(selection, bundle, verify, ask, read)]
+    await save(directory, 'play-data', bundle)
+    await save(directory, 'play-full-sources', [selection])
+    await save(directory, 'play-full-results', {
+      version: runId(bundle, [selection], now),
+      rounds,
+      digest: hash(rounds),
+    })
+  }
+
+  it('僅明確指定的本機預覽可以查看限本機的資料，事後變更授權無法沿用舊結果', async ({ onTestFinished }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'lean-reading-'))
+    onTestFinished(() => rm(directory, { recursive: true, force: true }))
+    expect(await liveReference()).toEqual([])
+    expect(await liveReference(directory)).toEqual([])
+    await snapshot(directory, plan)
+    expect(await liveReference(directory)).toEqual([])
+    for (const bad of [
+      { ...local, host: 'public.example' },
+      { ...local, origin: 'https://public.example' },
+      { ...local, remoteAddress: '192.0.2.1' },
+      { ...local, origin: 'https://public.example', host: 'public.example' },
+    ])
+      expect(await liveReference(directory, bad)).toEqual([])
+    const preview = await liveReference(directory, local)
+    expect(preview).toHaveLength(1)
+    expect(preview[0].sources[0].note).toBe('受訪者的說法')
+    const revised = structuredClone(plan)
+    for (const item of revised.items) item.publication = permit
+    await save(directory, 'play-full-sources', [revised])
+    expect(await liveReference(directory)).toEqual([])
+  })
+
+  it('逐篇檢查公開許可，只輸出來源與語氣對照，排除自由文字，到期或撤銷後清空', async ({ onTestFinished }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'lean-reading-'))
+    onTestFinished(() => rm(directory, { recursive: true, force: true }))
+    const selection = structuredClone(plan)
+    selection.items[0].publication = permit
+    for (const invalid of [
+      undefined,
+      { ...permit, approved: false },
+      { ...permit, expiresAt: end },
+      { ...permit, startsAt: expiresAt },
+    ]) {
+      selection.items[1].publication = invalid
+      await snapshot(directory, selection)
+      expect(await liveReference(directory)).toEqual([])
+    }
+    selection.items[1].publication = permit
+    await snapshot(directory, selection)
+    expect(await liveReference(directory)).toEqual([
+      {
+        topic: plan.topic,
+        target: plan.target,
+        model: 'local',
+        start,
+        end,
+        generatedAt: expect.any(Number),
+        expiresAt: permit.expiresAt,
+        sources: items.map((item, i) => ({
+          mediaId: item.source.slice(4),
+          articleId: item.tagId,
+          url: item.url,
+          publishedAt,
+          chars: api(i).content.chars,
+          headlineTone: '未見表態',
+          tone: '偏質疑',
+        })),
+      },
+    ])
+    selection.items[0].status = 'withdrawn'
+    await save(directory, 'play-full-sources', [selection])
+    expect(await liveReference(directory)).toEqual([])
+    expect(await liveReference(directory, local)).toEqual([])
   })
 })
