@@ -844,7 +844,7 @@ dialog:has(> .sp-sheet) > .pl-head {
   height: 32px;
   margin: 0 8px 0 auto;
 }
-@media (prefers-color-scheme: dark) {
+:where(:root[data-theme='dark']) {
   .sp-choice img:not(.sp-pale) {
     background: #e9e9e7;
     border-radius: 5px;

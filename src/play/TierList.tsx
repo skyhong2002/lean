@@ -99,7 +99,14 @@ type Props = {
   answers: ScaleRatings
   selection?: string[]
   reply: Drafts['reply']
-  returnHome?: boolean
+  round?: {
+    batch: Outlet[]
+    include: (id: string) => void
+    onCompareEntry?: () => void
+    nextCount: number
+    more: () => void
+    scale: () => void
+  }
   draft: ReturnType<typeof useTierDraft>
   draftHint?: string
   ratings: Ratings
@@ -258,7 +265,7 @@ export default function TierList({
   period,
   close,
   draft,
-  returnHome,
+  round,
   draftHint,
 }: Props) {
   const { selected, select, skipped, skip, history, record, change, message, announce } = draft
@@ -268,6 +275,7 @@ export default function TierList({
   const [seenPoster, sawPoster] = useState(false)
   const [canContinue, offerContinue] = useState(false)
   const [query, search] = useState('')
+  const [all, expand] = useState(false)
   const [preview, setPreview] = useState<number>()
   const [moving, move] = useState<{ id: string; x: number; y: number; over?: number }>()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -280,7 +288,7 @@ export default function TierList({
   const lastTap = useRef<{ time: number; x: number; y: number; row?: HTMLButtonElement } | undefined>(undefined)
   function guardTap(event: MouseEvent) {
     if (event.type === 'pointerdown' && preview !== undefined) setPreview(undefined)
-    if (isOpen || (event.target instanceof Element && event.target.closest('.tl-clear,.tl-keep'))) {
+    if (isOpen || (event.target instanceof Element && event.target.closest('.tl-clear,.tl-keep,.tl-last-skip'))) {
       if (event.type === 'click' && event.detail)
         lastTap.current = { time: event.timeStamp, x: event.clientX, y: event.clientY }
       return
@@ -298,7 +306,10 @@ export default function TierList({
   const last = useRef<number | null>(null)
   const groups = tierGroups(media, ratings)
   const count = groups.flat().length
-  const waiting = media.filter((m) => ratings[m.id] === undefined && !skipped.has(m.id))
+  const batch = round?.batch ?? media
+  const waiting = batch.filter((m) => ratings[m.id] === undefined && !skipped.has(m.id))
+  const omitted = batch.filter((m) => skipped.has(m.id))
+  const rated = batch.length - omitted.length - waiting.length
   const current = media.find((m) => m.id === selected) ?? waiting[0]
   const row = bundle.rows.find((m) => m.id === current?.id)
   const [broken, markBroken] = useState<string>()
@@ -316,10 +327,24 @@ export default function TierList({
     }
     if (advance) returnTo.current = 'current'
     search('')
+    expand(false)
     compare(false)
     open(undefined)
   }
   useSheetBack(isOpen, dismiss)
+  function showFriends() {
+    sawPoster(false)
+    compare(true)
+    open('poster')
+  }
+  // Open after the game mounts so Back dismisses the comparison first.
+  const onCompareEntry = round?.onCompareEntry
+  useLayoutEffect(() => {
+    if (onCompareEntry) {
+      onCompareEntry()
+      showFriends()
+    }
+  }, [onCompareEntry])
   useLayoutEffect(() => {
     if (panel === undefined) {
       // Restore before paint so the next Tab or arrow cannot lose its target.
@@ -415,6 +440,7 @@ export default function TierList({
     last.current = null
     setRepeated(false)
     if (keyboard) focusOutlet.current = item.id
+    round?.include(item.id)
     select(item.id)
     if (isOpen) dismiss(true)
     announce('已選擇' + item.name)
@@ -463,6 +489,7 @@ export default function TierList({
     else next[id] = old
     change(next)
     skip(omitted)
+    round?.include(id)
     select(id)
     record(history.slice(0, -1))
     announce(previousName + '，已撤銷')
@@ -511,7 +538,13 @@ export default function TierList({
   const options = (
     typeof panel === 'number'
       ? groups[panel]
-      : [...waiting, ...media.filter((m) => skipped.has(m.id)), ...groups.flat()]
+      : round && !all
+        ? [...waiting, ...omitted, ...batch.filter((m) => ratings[m.id] !== undefined)]
+        : [
+            ...media.filter((m) => ratings[m.id] === undefined && !skipped.has(m.id)),
+            ...media.filter((m) => skipped.has(m.id)),
+            ...groups.flat(),
+          ]
   ).filter((m) => matchesMedia(m, query))
   const sheetTitle = comparing
     ? '比對文字卡'
@@ -522,25 +555,30 @@ export default function TierList({
         : panel === 'choose'
           ? '挑媒體'
           : panel === 'privacy'
-            ? '從夯到拉與匿名說明'
+            ? (round ? '從夯到拉與隱私說明' : '從夯到拉與匿名說明')
             : '我的媒體評價'
   const active = moving && media.find((m) => m.id === moving.id)
   return (
     <main className="tl-play" onPointerDownCapture={guardTap} onClickCapture={guardTap}>
       <header className="tl-bar">
         <div className="tl-return">
-          <button className="pl-link" onClick={close} aria-keyshortcuts="Escape" aria-label={returnHome ? "回首頁看統計" : "回到立場作答"}>
+          <button
+            className="pl-link"
+            onClick={close}
+            aria-keyshortcuts="Escape"
+            aria-label={round ? '回首頁看統計' : '回到立場作答'}
+          >
             <ArrowLeft size={18} />
-            {returnHome ? '首頁' : '立場'}
+            {round ? '首頁' : '立場'}
           </button>
           <button
             className="pl-icon"
-            aria-label="匿名與說明，隱私、資料來源與草稿管理"
+            aria-label={round ? '隱私與說明，資料來源與草稿管理' : '匿名與說明，隱私、資料來源與草稿管理'}
             onClick={() => open('privacy')}
           >
             <LockKeyhole size={16} aria-hidden />
             <span>
-              <span>匿名與</span>說明
+              <span>{round ? '隱私與' : '匿名與'}</span>說明
             </span>
           </button>
         </div>
@@ -551,11 +589,7 @@ export default function TierList({
             className="tp-button"
             data-resume={!!draft.friend}
             aria-haspopup="dialog"
-            onClick={() => {
-              sawPoster(false)
-              compare(true)
-              open('poster')
-            }}
+            onClick={showFriends}
           >
             <UsersRound size={18} aria-hidden />
             {draft.friend ? '繼續比對' : '和朋友比'}
@@ -609,9 +643,9 @@ export default function TierList({
                 )}
               </button>
             ) : (
-              <b className="tl-end">
-                <Check />
-                都看過了
+              <b className={round ? 'tl-end round-end' : 'tl-end'} role="status">
+                <Check aria-hidden />
+                {round ? '本輪完成' : '都看過了'}
               </b>
             )}
             <span className="tl-instruction">
@@ -624,7 +658,7 @@ export default function TierList({
                       ? '移到想放的等級'
                       : '放開排到「' + tierLabels[moving.over] + '」'
                     : !current
-                      ? '已評 ' + count + ' 家'
+                      ? '已評 ' + rated + ' 家' + (omitted.length ? '，略過 ' + omitted.length + ' 家' : '')
                       : editing
                         ? '目前在「' + tierLabels[ratings[current.id]] + '」'
                         : (draftHint ?? '這家媒體的整體評價？')}
@@ -749,22 +783,30 @@ export default function TierList({
                   清除此評
                 </button>
               ) : (
-                <button className="pl-link" onClick={(e) => rate(undefined, e.timeStamp, !!e.detail)}>
+                <button
+                  className={round && waiting.length <= 1 ? 'pl-link tl-last-skip' : 'pl-link'}
+                  onClick={(e) => rate(undefined, e.timeStamp, !!e.detail)}
+                >
                   <SkipForward size={16} />
                   不熟略過
                 </button>
               )}
             </>
           )}
-          {!current && skipped.size > 0 && (
-            <button className="pl-link" onClick={() => choose(media.find((m) => skipped.has(m.id))!)}>
-              補排略過的 {skipped.size} 家
+          {!current && omitted.length > 0 && (
+            <button className="pl-link" onClick={() => choose(omitted[0])}>
+              {round ? '補評' : '補排略過的'} {omitted.length} 家
+            </button>
+          )}
+          {!current && round && round.nextCount > 0 && (
+            <button className="pl-btn round-next" onClick={round.more}>
+              再玩 {round.nextCount} 家
             </button>
           )}
         </div>
         <div className="tl-dock">
           <span>
-            已評 {count}/{media.length}
+            {round ? '本輪 ' + (rated + omitted.length) : '已評 ' + count}/{batch.length}
           </span>
           <span className="pl-sr" role="status">
             {message}
@@ -793,7 +835,12 @@ export default function TierList({
             {count ? '分享圖卡' : '評一家出圖'}
           </button>
         </div>
-        <div className="tl-catalog">
+        {round && !current && (
+          <div className="tl-submit">
+            <TierCommunity ratings={ratings} />
+          </div>
+        )}
+        {waiting.length > 0 && <div className="tl-catalog">
           <h2>
             待排 <span>{waiting.length}</span>
           </h2>
@@ -810,7 +857,7 @@ export default function TierList({
               </button>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
       {moving && active && (
         <div aria-hidden className="tl-ghost" style={{ left: moving.x, top: moving.y }}>
@@ -862,7 +909,10 @@ export default function TierList({
             )}
           </div>
           {panel === 'privacy' ? (
-            privacy(() => dismiss())
+            <>
+              {round && <button className="pl-btn" onClick={round.scale}>切換到媒體立場</button>}
+              {privacy(() => dismiss())}
+            </>
           ) : panel === 'news' && current ? (
             <Reference
               item={current}
@@ -926,8 +976,18 @@ export default function TierList({
                 placeholder="搜尋媒體"
                 value={query}
                 onKeyDown={pickerKey}
-                onChange={(e) => search(e.target.value)}
+                onChange={(e) => {
+                  search(e.target.value)
+                  if (e.target.value) expand(true)
+                }}
               />
+              {round && panel === 'choose' && (
+                <div className="pl-themes">
+                  <button aria-pressed={!all} onClick={() => expand(false)}>本輪 {batch.length} 家</button>
+                  <button aria-pressed={all} onClick={() => expand(true)}>全部 {media.length} 家</button>
+                </div>
+              )}
+              {round && panel === 'choose' && all && options.length > 0 && <small>點選會加入本輪</small>}
               {!options.length && <p role="status">找不到符合的媒體</p>}
               {options.map((m) => (
                 <button

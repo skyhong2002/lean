@@ -11,18 +11,16 @@
   font: 16px/1.5 var(--font-sans, system-ui, 'PingFang TC', 'Microsoft JhengHei', sans-serif);
   color: var(--ink);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --ink: var(--foreground, #ebf3f3);
-    --paper: var(--background, #181d21);
-    --soft: var(--secondary, #253035);
-    --line: var(--border, #445153);
-    --dim: var(--muted-foreground, #aebfbe);
-    --brand: #7ce5ca;
-    --tint: #153d38;
-    --on-brand: #0e302e;
-  }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: var(--foreground, #ebf3f3);
+  --paper: var(--background, #181d21);
+  --soft: var(--secondary, #253035);
+  --line: var(--border, #445153);
+  --dim: var(--muted-foreground, #aebfbe);
+  --brand: #7ce5ca;
+  --tint: #153d38;
+  --on-brand: #0e302e;
 }
 * {
   box-sizing: border-box;
@@ -395,11 +393,9 @@ dialog textarea {
 .pl-themes button {
   font-size: 13px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --dim: color-mix(in srgb, var(--ink) 73%, var(--paper));
-    --line: color-mix(in srgb, var(--ink) 27%, var(--paper));
-  }
+:root[data-theme='dark'] {
+  --dim: color-mix(in srgb, var(--ink) 73%, var(--paper));
+  --line: color-mix(in srgb, var(--ink) 27%, var(--paper));
 }
 .pl-head b {
   line-height: 1.3;
@@ -640,7 +636,7 @@ dialog:has([aria-label='搜尋媒體'], .sp-sheet) {
 .pl-dock .pl-feedback[data-point='4'] b {
   color: #00673e;
 }
-@media (prefers-color-scheme: dark) {
+:where(:root[data-theme='dark']) {
   .play[data-mode='1'] .pl-dock .pl-feedback b {
     color: var(--ink);
   }
@@ -652,4 +648,77 @@ dialog:has([aria-label='搜尋媒體'], .sp-sheet) {
   background: var(--tint);
   border-radius: 8px;
   font-weight: 650;
+}
+
+/* Round completion keeps edits and sharing one tap away, even on a small screen. */
+.play > .round-end {
+  grid-area: 2 / 1 / 4 / 3;
+  align-self: start;
+  width: min(100%, 500px);
+  margin: clamp(8px, 2svh, 28px) auto;
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.play > .round-end h1 {
+  margin: 0;
+  font-size: clamp(24px, 5vw, 32px);
+  outline: 0;
+}
+.play > .round-end p {
+  color: var(--dim);
+  margin: 2px 0 12px;
+}
+.round-list {
+  border-top: 1px solid var(--line);
+  margin-bottom: 16px;
+  max-height: max(245px, 44dvh);
+  overflow: auto;
+}
+.round-list .pl-pick {
+  padding-block: 8px;
+  min-height: 48px;
+}
+.round-list .pl-pick:hover {
+  background: var(--soft);
+}
+.round-share {
+  width: 100%;
+}
+.round-actions {
+  display: flex;
+  margin: 10px 0 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.round-actions .pl-link {
+  padding-inline: 6px;
+}
+.round-list .pl-pick small {
+  flex: none;
+  width: 70px;
+  text-align: center;
+  padding: 2px;
+  border-radius: 6px;
+  color: var(--dim);
+}
+.round-list small[data-grade='0'] {
+  background: #2254ca;
+  color: white;
+}
+.round-list small[data-grade='1'] {
+  background: #a5ccff;
+  color: #0d305a;
+}
+.round-list small[data-grade='2'] {
+  background: #e7ebf1;
+  color: #263343;
+}
+.round-list small[data-grade='3'] {
+  background: #99e7c8;
+  color: #00412e;
+}
+.round-list small[data-grade='4'] {
+  background: #007855;
+  color: white;
 }

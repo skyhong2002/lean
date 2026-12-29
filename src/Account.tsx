@@ -179,7 +179,7 @@ function SettingsPage({ user, onUser, onNavigate, hasDraft, onRestore }: Account
       <summary>刪除帳號</summary>
       <form className="account-form" method="post" onSubmit={event => { event.preventDefault(); void perform('delete') }}>
         <p>{onRestore ? '將永久刪除這個 Lean 帳號、所有已儲存的作答紀錄和本機草稿。' :
-          '將永久刪除這個 Lean 帳號和所有已儲存的作答紀錄。已提交的回答需另行撤回。'}這項操作無法復原。</p>
+          '將永久刪除這個 Lean 帳號、作答紀錄和這個帳號提交的即時評分。舊版匿名回答需在原瀏覽器另行撤回。'}這項操作無法復原。</p>
         <div className="account-field">
           <label htmlFor="confirm-delete">請輸入 DELETE 確認</label>
           <input id="confirm-delete" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={confirmation}

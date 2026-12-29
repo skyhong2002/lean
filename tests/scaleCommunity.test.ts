@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createApp } from '../server/app.ts'
 import { community, scaleCommunity, tierCommunity } from '../server/community.ts'
 import { SCALE, TIERS } from '../server/submissions.ts'
 import { ALL_MEDIA } from '../src/catalog.ts'
@@ -88,43 +87,4 @@ it('separates scale review, publication, withdrawal and expiry from both existin
   scale.cleanup()
   expect(db.prepare('SELECT * FROM scale_incidents').all()).toEqual([])
   expect(db.prepare('SELECT DISTINCT version FROM submissions ORDER BY version').all()).toEqual([{version:VERSION},{version:TIERS}])
-})
-
-it('checks the full catalog and accepts retries and withdrawals during a catalog outage', async () => {
-  const origin = 'https://lean.example'
-  const request = fetch
-  const upstream = vi.fn(async () => Response.json({
-    generatedAt:new Date().toISOString(), totals:{last24h:5,publishingMedia24h:1},
-    media:[{media:'musou',title:'沃草',last24h:5}],
-  }))
-  vi.stubGlobal('fetch',upstream)
-  const app = createApp({key,origin,database:':memory:',scale:true,mediaOrigin:'https://tag.example'})
-  try {
-    await new Promise<void>(resolve=>app.server.listen(0,'127.0.0.1',resolve))
-    const address = app.server.address()
-    if (!address || typeof address === 'string') throw Error()
-    const url = 'http://127.0.0.1:'+address.port+'/api/scale?'+new URLSearchParams({period})
-    const post = (body:object,site = origin) => request(url,{
-      method:'POST',headers:{origin:site,'content-type':'application/json'},body:JSON.stringify(body),
-    })
-    const read = async (token:string) => (await request(url,{headers:{'x-lean-receipt':token}})).json()
-    expect((await post(submit,'https://other.example')).status).toBe(403)
-    expect((await post({...submit,consent:false})).status).toBe(400)
-    expect((await post({...submit,version:TIERS})).status).toBe(400)
-    expect(upstream).not.toHaveBeenCalled()
-    expect((await post({...submit,answers:{cna:2}})).status).toBe(400)
-    expect(await (await post(submit)).json()).toEqual({ok:true,revision:1})
-    expect(await read(receipt())).toEqual({period,view:null,active:true,paused:false,windows:[],reports:[],current:null})
-    expect(await read(submit.receipt)).toEqual({period,view:null,active:true,paused:false,windows:[],reports:[],current:{revision:1}})
-    vi.setSystemTime(today+6000)
-    upstream.mockRejectedValue(Error('source unavailable'))
-    expect((await post({...submit,revision:1})).status).toBe(503)
-    expect(await (await post(submit)).json()).toEqual({ok:true,revision:1})
-    expect((await post({...withdraw,receipt:receipt()})).status).toBe(409)
-    expect(await (await post(withdraw)).json()).toEqual({ok:true,revision:2})
-    expect(await read(submit.receipt)).toMatchObject({current:null,withdrawn:true})
-    expect(upstream).toHaveBeenCalledTimes(2)
-  } finally {
-    await app.close()
-  }
 })

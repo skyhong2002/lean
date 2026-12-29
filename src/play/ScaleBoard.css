@@ -212,7 +212,7 @@
   transition: none;
   transform: translate(-50%, -4px) scale(1.05);
 }
-@media (prefers-color-scheme: dark) {
+:where(:root[data-theme='dark']) {
   .sb-board {
     --sb-blue: #6fa9ff;
     --sb-green: #4dde9b;

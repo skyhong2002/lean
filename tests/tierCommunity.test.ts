@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp } from '../server/app.ts'
 import { community, tierCommunity } from '../server/community.ts'
 import { TIERS } from '../server/submissions.ts'
 import { ALL_MEDIA } from '../src/catalog.ts'
@@ -100,38 +99,4 @@ it('suppresses sparse ratings, protects withdrawals against differencing and exp
   expect(tiers.read(period,submit.receipt,null)).toMatchObject({current:null,windows:[],reports:[]})
   tiers.cleanup()
   expect(db.prepare('SELECT DISTINCT period FROM submissions').all()).toEqual([{period:second}])
-})
-
-it('serves only receipt status to callers, checks the full catalog and keeps withdrawals available during throttling', async () => {
-  const origin = 'https://lean.example'
-  const request = fetch
-  const upstream = vi.fn(async () => Response.json({
-    generatedAt:new Date().toISOString(), totals:{last24h:5,publishingMedia24h:1},
-    media:[{media:'musou',title:'沃草',last24h:5}],
-  }))
-  vi.stubGlobal('fetch',upstream)
-  const app = createApp({key,origin,database:':memory:',tiers:true,mediaOrigin:'https://tag.example'})
-  try {
-    await new Promise<void>(resolve=>app.server.listen(0,'127.0.0.1',resolve))
-    const address = app.server.address()
-    if (!address || typeof address === 'string') throw Error()
-    const url = 'http://127.0.0.1:'+address.port+'/api/tiers?'+new URLSearchParams({period})
-    const post = (body:object,site = origin) => request(url,{
-      method:'POST',headers:{origin:site,'content-type':'application/json'},body:JSON.stringify(body),
-    })
-    const read = async (token:string) => (await request(url,{headers:{'x-lean-receipt':token}})).json()
-    const batch = {...submit,answers:{musou:0}}
-    expect((await post(batch,'https://other.example')).status).toBe(403)
-    expect((await post(submit)).status).toBe(400)
-    expect(await (await post(batch)).json()).toEqual({ok:true,revision:1})
-    expect(await read(receipt())).toEqual({period,view:null,active:true,paused:false,windows:[],reports:[],current:null})
-    expect(await read(submit.receipt)).toEqual({period,view:null,active:true,paused:false,windows:[],reports:[],current:{revision:1}})
-    for (let i=0; i<58; i++) expect((await post(batch)).status).toBe(200)
-    expect((await post(batch)).status).toBe(429)
-    expect(await (await post(withdraw)).json()).toEqual({ok:true,revision:2})
-    expect(await read(submit.receipt)).toMatchObject({current:null,withdrawn:true})
-    expect(upstream).toHaveBeenCalledTimes(1)
-  } finally {
-    await app.close()
-  }
 })

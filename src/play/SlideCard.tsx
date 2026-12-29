@@ -540,7 +540,7 @@ function Card({
             )}
             <span className="slide-thumb">
               {cancel && <X size={22} strokeWidth={2.5} />}
-              <img src={row.icon} alt="" draggable={false} width={32} height={32} />
+              <Logo media={current} size={32} />
             </span>
           </span>
         </div>

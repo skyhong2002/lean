@@ -4,6 +4,8 @@ import { community, scaleCommunity, tierCommunity } from './community.ts'
 import { liveCoverage } from './liveCoverage.ts'
 import { reportPhoto, withThumbnails } from './livePhotos.ts'
 import { playDirectory } from './playDirectory.ts'
+import { liveReference } from './liveReference.ts'
+import { liveVotes, validateLive } from './liveVotes.ts'
 import { SubmissionError } from './submissions.ts'
 import { createServer, type IncomingMessage } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
@@ -22,6 +24,8 @@ type Config = {
   tiers?: boolean
   scale?: boolean
   trafficFile?: string
+  referenceDir?: string
+  localReferencePreview?: boolean
   contentFile?: string
 }
 
@@ -94,13 +98,20 @@ export function createApp(config: Config) {
     if (limits.size > 20000) throw new Failure(429, '請稍後再試。')
     limits.set(k, { count: 1, expires: until(600) })
   }
-  const group = community(db,key,config.community === true)
-  const tiers = tierCommunity(db,key,config.tiers === true)
-  const scale = scaleCommunity(db,key,config.scale === true)
+  // Receipt-based surveys remain readable and withdrawable. Only the local
+  // research harness may open the previous multi-select survey for testing.
+  const research = ['localhost','127.0.0.1','[::1]'].includes(new URL(origin).hostname)
+  const group = community(db,key,research && config.community === true && !config.scale && !config.tiers)
+  const tiers = tierCommunity(db,key,false)
+  const scale = scaleCommunity(db,key,false)
+  const live = liveVotes(db,key,{
+    scale: Boolean(google && config.scale), tiers: Boolean(google && config.tiers),
+  })
   function cleanup() {
     group.cleanup()
     tiers.cleanup()
     scale.cleanup()
+    live.cleanup()
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now())
     db.prepare('DELETE FROM flows WHERE expires<=?').run(Date.now())
     for (const [k,b] of limits) if (b.expires <= Date.now()) limits.delete(k)
@@ -147,8 +158,16 @@ export function createApp(config: Config) {
       const path = url.pathname
       const get = req.method === 'GET'
       const post = req.method === 'POST'
-      if (!get && !post) throw new Failure(405, '不支援此操作。')
-      if (post && req.headers.origin !== origin) throw new Failure(403, '請回到本站操作。')
+      const liveRoute = /^\/api\/live\/(scale|tiers)(\/mine)?$/.exec(path)
+      const kind = liveRoute?.[1] === 'scale' ? 'scale' : 'tiers'
+      const deleting = req.method === 'DELETE' && liveRoute?.[2] === '/mine'
+      if (!get && !post && !deleting) throw new Failure(405, '不支援此操作。')
+      if ((!get || (liveRoute && req.headers.origin !== undefined)) && req.headers.origin !== origin)
+        throw new Failure(403, '請回到本站操作。')
+      if (liveRoute && !liveRoute[2]) {
+        if (!get) throw new Failure(405,'不支援此操作。')
+        return send(live.read(kind))
+      }
       if (get && path === '/api/content') return send(content(config.contentFile))
       if (get && path === '/api/news') {
         if (!getNews) throw new Failure(503, '尚未連接新聞來源。')
@@ -158,6 +177,12 @@ export function createApp(config: Config) {
       if (get && path === '/api/media' && directorySource) return send(await currentDirectory())
       if (get && path === '/api/media/catalog' && directorySource) return send(await currentDirectory(true))
       const ip = digest(String(req.headers['x-lean-client'] || req.socket.remoteAddress || 'local'))
+      if (get && path === '/api/live/reference') {
+        throttle('reference:' + ip, 180)
+        const local = config.localReferencePreview
+          ? { origin, host: req.headers.host, remoteAddress: req.socket.remoteAddress } : undefined
+        return send({ references: await liveReference(config.referenceDir, local) })
+      }
       if (get && path === '/api/play' && directorySource) {
         throttle('play:' + ip, 180)
         const [catalog, ranked] = await Promise.all([
@@ -224,7 +249,6 @@ export function createApp(config: Config) {
             const accepted = ballot.retry(body)
             if (accepted) return send(accepted)
             try {
-              // Both D scales include the full catalog, including unranked outlets.
               const {media} = await currentDirectory(isPlay)
               if (Object.keys(body.answers as object).some(id => !media.some(item=>item.id===id)))
                 throw new Failure(400,'作答名單已更新，請回到貢獻頁核對媒體。')
@@ -271,11 +295,34 @@ export function createApp(config: Config) {
         session(id)
         return send({user:byId.get(id)})
       }
-      const signed = db.prepare('SELECT user_id FROM sessions WHERE hash=? AND expires>?').get(current,Date.now())
+      const findSession = () => db.prepare('SELECT user_id FROM sessions WHERE hash=? AND expires>?').get(current,Date.now())
+      const signed = findSession()
       const user = signed ? byId.get(signed.user_id) : null
       if (get && path === '/api/me') return send({user,google:Boolean(google),media:Boolean(config.mediaOrigin)})
       if (!user || user.id !== req.headers['x-lean-user']) throw new Failure(401,'登入狀態已改變，請重新登入。')
       const id = String(user.id)
+      if (liveRoute) {
+        if (user.provider !== 'google') throw new Failure(403,'請使用 Google 帳號登入。')
+        if (get) return send(live.mine(id,kind))
+        if (deleting) {
+          throttle('live:withdraw:' + id,150)
+          const rev = req.headers['x-lean-revision']
+          if (typeof rev !== 'string' || !/^\d+$/.test(rev) || !Number.isSafeInteger(Number(rev)))
+            throw new Failure(400,'請確認要撤回的版本。')
+          return send(live.write(id,kind,Number(rev)))
+        }
+        throttle('live:submit:' + id,60)
+        validateLive(body)
+        if (!live.active(kind)) throw new Failure(403,'目前暫停收件。')
+        if (directorySource) {
+          const {media} = await currentDirectory(true)
+          // A logout during the async lookup must cancel the pending write.
+          if (findSession()?.user_id !== id) throw new Failure(401,'登入狀態已改變，請重新登入。')
+          if (Object.keys(body.answers).some(key => !media.some(item=>item.id===key)))
+            throw new Failure(400,'媒體名單已更新，請重新核對。')
+        }
+        return send(live.write(id,kind,body.revision,body.answers))
+      }
       if (post) throttle('write:' + id, 250)
       if (post && path === '/api/profile') {
         const theme = body.theme

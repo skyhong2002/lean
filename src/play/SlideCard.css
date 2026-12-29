@@ -125,7 +125,7 @@
   display: block;
   margin-bottom: 10px;
 }
-@media (prefers-color-scheme: light) {
+:where(:root[data-theme='light']) {
   body:has(.slide-play) {
     background: #f5f7fa;
   }
@@ -223,7 +223,7 @@ dialog:has(> input[type='search']) {
   font-size: 14px;
   font-weight: 650;
 }
-.slide-card .pl-logo {
+.slide-card > .pl-logo {
   width: min(24cqi, 12svh);
   height: auto;
   border-radius: 10%;
@@ -260,7 +260,7 @@ dialog:has(> input[type='search']) {
     0 3px 9px #13213333;
   pointer-events: none;
 }
-.slide-thumb img {
+.slide-thumb .pl-logo {
   width: clamp(28px, 9cqi, 36px);
   height: auto;
   object-fit: contain;
@@ -450,7 +450,7 @@ dialog:has(> input[type='search']) {
   border-radius: 50%;
   border: 1px dashed #64788a;
 }
-.slide-play[data-cancel='true'] .slide-thumb img {
+.slide-play[data-cancel='true'] .slide-thumb .pl-logo {
   visibility: hidden;
 }
 .slide-scale button span svg {
@@ -903,7 +903,7 @@ dialog:has(> input[type='search']) {
     height: clamp(32px, calc(100% - 164px), min(19svh, 180px));
     margin-bottom: 62px;
   }
-  .slide-deck .slide-card .pl-logo,
+  .slide-deck .slide-card > .pl-logo,
   .slide-deck strong:not(.pl-sr) {
     margin-bottom: 62px;
   }
@@ -1096,7 +1096,7 @@ dialog:has(> input[type='search']) {
   .slide-play[data-moving='true'] .slide-card {
     transform: none;
   }
-  @media (prefers-color-scheme: dark) {
+  :where(:root[data-theme='dark']) {
     .slide-thumb {
       color: white;
     }
@@ -1288,7 +1288,7 @@ dialog:has(> input[type='search']) {
   }
 }
 
-@media (prefers-color-scheme: dark) {
+:where(:root[data-theme='dark']) {
   .play[data-mode='0'] .pl-feedback {
     --tint: #263138;
   }
@@ -1359,7 +1359,7 @@ dialog:has(> input[type='search']) {
     & .slide-card {
       --rail-space: var(--track);
     }
-    &:not([data-raised='true']) .slide-card :is(.slide-wordmark, .pl-logo, strong:not(.pl-sr)) {
+    &:not([data-raised='true']) .slide-card > :is(.slide-wordmark, .pl-logo, strong:not(.pl-sr)) {
       margin-bottom: calc(var(--track) + var(--strip) + 4px);
     }
     &:not([data-raised='true']) .slide-card .slide-wordmark {
@@ -1485,4 +1485,12 @@ dialog:has(> input[type='search']) {
   .slide-play[data-moving='true'] .slide-card::after {
     transform: translateX(calc(1.4cqi * var(--lean-offset))) rotate(calc(1deg * var(--lean-offset)));
   }
+}
+
+/* The name fallback sits on the same white card in both site themes. */
+.slide-card strong:not(.pl-sr) {
+  color: #192430;
+}
+.slide-card > .pl-initial {
+  display: none;
 }
