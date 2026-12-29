@@ -32,6 +32,18 @@ function Note({ source }: { source: AiSource }) {
   )
 }
 
+function Quote({ text }: { text: string }) {
+  return (
+    <figure className="air-quote">
+      <figcaption>原文節錄</figcaption>
+      <blockquote>
+        …<span>{text.replace(/[，、：；,:;\s]+$/u, '')}</span>
+        {!/[。！？!?…]$/u.test(text) && '…'}
+      </blockquote>
+    </figure>
+  )
+}
+
 type Props = { more?: () => void; round: AiRound; jump: (medium: string) => void; close: () => void }
 
 export default function AiRoundPanel({ round, jump, close, more }: Props) {
@@ -39,7 +51,10 @@ export default function AiRoundPanel({ round, jump, close, more }: Props) {
   useEffect(() => {
     if (now >= round.expiresAt) return
     const update = () => tick(Date.now())
-    const refresh = window.setTimeout(update, Math.min(2_147_483_647, Math.max(0, round.expiresAt - Date.now())))
+    const refresh = window.setTimeout(
+      update,
+      Math.min(2_147_483_647, Math.max(0, round.expiresAt - Date.now())),
+    )
     document.addEventListener('visibilitychange', update)
     return () => {
       window.clearTimeout(refresh)
@@ -64,7 +79,13 @@ export default function AiRoundPanel({ round, jump, close, more }: Props) {
   const step = responses.length
   const task = questions[step]
   const title = useRef<HTMLHeadingElement>(null)
+  const explanation = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
+    if (explanation.current) {
+      explanation.current.focus({ preventScroll: true })
+      explanation.current.scrollIntoView({ block: 'nearest' })
+      return
+    }
     title.current?.focus({ preventScroll: true })
     title.current?.closest('dialog')?.scrollTo(0, 0)
   }, [step, review, reveal])
@@ -128,10 +149,10 @@ export default function AiRoundPanel({ round, jump, close, more }: Props) {
             </small>
           </div>
           <Note source={source} />
-          <div className="air-explain">原文摘句「{task.quote}」</div>
+          <Quote text={task.quote} />
           <h3>{task.prompt}</h3>
           {review && task.kind === 'quiz' ? (
-            <div className="air-explain">
+            <div className="air-explain" ref={explanation} role="group" aria-label="本題解釋" tabIndex={-1}>
               <p>你選了「{choice === undefined ? '略過' : task.options[choice]}」</p>
               <b>草稿參考答案 · {task.options[task.correct]}</b>
               <p>{task.explanation}</p>
@@ -139,14 +160,18 @@ export default function AiRoundPanel({ round, jump, close, more }: Props) {
           ) : (
             <div role="group" aria-label={task.prompt} className="air-choices">
               {task.options.map((label, i) => (
-                <button key={i} aria-pressed={choice === i} onClick={() => select(choice === i ? undefined : i)}>
+                <button
+                  key={i}
+                  aria-pressed={choice === i}
+                  onClick={() => select(choice === i ? undefined : i)}
+                >
                   <span>{choice === i ? <Check size={16} /> : String.fromCharCode(65 + i)}</span>
                   {label}
                 </button>
               ))}
             </div>
           )}
-          <p className="pl-muted">加題回覆只留在這個視窗，關閉就清除。與媒體作答及分享卡分開。</p>
+          <p className="pl-muted">加題回覆關閉即清除，不列入媒體作答或圖卡。</p>
           <div className="pl-foot air-actions">
             {!review && (
               <button
@@ -165,7 +190,11 @@ export default function AiRoundPanel({ round, jump, close, more }: Props) {
               disabled={!review && choice === undefined}
               onClick={() => (!review && task.kind === 'quiz' ? explain(true) : advance())}
             >
-              {!review && task.kind === 'quiz' ? '看解釋' : step + 1 === questions.length ? '完成加題' : '下一題'}
+              {!review && task.kind === 'quiz'
+                ? '看解釋'
+                : step + 1 === questions.length
+                  ? '完成加題'
+                  : '下一題'}
               <ArrowRight size={16} />
             </button>
           </div>
@@ -179,7 +208,7 @@ export default function AiRoundPanel({ round, jump, close, more }: Props) {
                 {q.kind === 'quiz' ? '理解題' : '觀察題'} · {q.prompt}
               </small>
               <p>{responses[i]}</p>
-              {q.kind === 'attitude' && <small>原文摘句「{q.quote}」</small>}
+              {q.kind === 'attitude' && <Quote text={q.quote} />}
             </div>
           ))}
           <p>
@@ -199,7 +228,9 @@ export default function AiRoundPanel({ round, jump, close, more }: Props) {
           <h3>
             {round.sources.length} 篇中有 {changed.length} 篇判讀改變
           </h3>
-          <small>點媒體看同一篇報導的兩次判讀。{changed.length > 0 && '標有「變」的是判讀不同的報導。'}</small>
+          <small>
+            點媒體看同一篇報導的兩次判讀。{changed.length > 0 && '標有「變」的是判讀不同的報導。'}
+          </small>
           <div className="air-publishers" role="group" aria-label="切換報導">
             {round.sources.map((s, i) => {
               const m = publisher(s)
@@ -234,7 +265,7 @@ export default function AiRoundPanel({ round, jump, close, more }: Props) {
               ) : (
                 <>
                   <p>{reading.finding}</p>
-                  <small>原文摘句「{reading.quote}」</small>
+                  <Quote text={reading.quote} />
                 </>
               )}
             </div>
@@ -242,9 +273,7 @@ export default function AiRoundPanel({ round, jump, close, more }: Props) {
           <p className="pl-muted">
             同一模型分開讀標題和正文，判讀改變不代表更準。受訪者的說法與媒體的觀點可能不同，請勿用單篇推論媒體整體立場。
           </p>
-          <small>
-            {taipei.format(round.generatedAt)} AI 生成草稿
-          </small>
+          <small>{taipei.format(round.generatedAt)} AI 生成草稿</small>
           <div className="pl-foot air-actions">
             <button className="pl-link" onClick={close}>
               返回

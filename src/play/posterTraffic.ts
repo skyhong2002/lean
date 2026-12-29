@@ -1,6 +1,8 @@
 import type { ScaleEntry } from './scalePoster'
-import { labels as trafficBands } from './scale'
-export { trafficBands }
+import { labels } from './scale'
+
+// Preserve the short centre caption in the exported artwork.
+export const trafficBands = labels.map((label, i) => (i === 2 ? '多元' : label))
 
 export type SiteValue = { visits: number | null; domain: string }
 export type VideoValue = { views: number | null; used: number; total: number }
@@ -21,12 +23,21 @@ export function spectrum(rows: ScaleEntry[], traffic: Traffic = {}) {
   const values = entries.map((r) => {
     const site = traffic.sites?.rows[r.id]
     const video = traffic.youtube?.rows[r.id]
-    const overlaps = site && (counted.has(site.domain) || [...domains].some((d) => site.domain.endsWith('.' + d)))
+    const overlaps =
+      site && (counted.has(site.domain) || [...domains].some((d) => site.domain.endsWith('.' + d)))
     const web = site && site.domain && valid(site.visits) && !overlaps ? site.visits : null
     if (site && web !== null) counted.add(site.domain)
     const yt = video && valid(video.views) && video.used > 0 && video.used <= video.total ? video.views : null
     const declined = video?.views != null && video.views < 0
-    return { ...r, web, yt, overlaps, declined, used: yt !== null ? video!.used : 0, total: video?.total ?? 0 }
+    return {
+      ...r,
+      web,
+      yt,
+      overlaps,
+      declined,
+      used: yt !== null ? video!.used : 0,
+      total: video?.total ?? 0,
+    }
   })
   function measure(key: 'web' | 'yt') {
     const eligible = values.filter((v) => v[key] !== null)

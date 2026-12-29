@@ -60,10 +60,18 @@ async function lookup(period: string, receipt: string) {
   return current === null ? null : current.revision
 }
 
-type Props = BallotProps & { snapshot: Snapshot; refresh: () => void }
+type Props = BallotProps & { snapshot?: Snapshot; refresh: () => void }
+
+// No ballot or account is needed to withdraw a submission. Look up its
+// revision only after the user chooses a receipt and confirms withdrawal.
+export function Withdrawals() {
+  const [, refresh] = useState(0)
+  return <Consent media={[]} answers={{}} period={observationPeriod()} refresh={() => refresh(n => n + 1)} />
+}
 
 export function Consent({ answers, media, period, snapshot, refresh }: Props) {
-  const { current, active } = snapshot
+  const current = snapshot?.current
+  const active = snapshot?.active === true
   const [selected, setSelected] = useState<Channel | null>(null)
   const [agreement, setAgreement] = useState('')
   const [pending, setPending] = useState('')
@@ -141,12 +149,14 @@ export function Consent({ answers, media, period, snapshot, refresh }: Props) {
     }
   }
 
-  if (!active && !periods.length && !notice && !error) return null
+  if (!active && !periods.length && !notice && !error) {
+    return snapshot ? null : <p role="status">這個瀏覽器找不到舊版群體統計的撤回憑證。</p>
+  }
 
   return (
     <section className="community-panel opt-in">
-      <h2>自願參與群體統計</h2>
-      {!open ? <p>本期未開放提交或更新，仍可撤回已提交的回答。</p>
+      <h2>{snapshot ? '自願參與群體統計' : '舊版群體統計'}</h2>
+      {!open ? snapshot && <p>本期未開放提交或更新，仍可撤回已提交的回答。</p>
         : !answered.length && !skipped.length ? <p>有標註或略過的項目後，就能選擇是否提交。</p> : <>
           <p>Lean 用這份回答統計讀者對各家媒體的觀察與樣本來源。每家至少 20 份，通過隱私檢查和人工審核後才公布分布。即使不參加，也可以儲存與分享。</p>
           <details open={answered.length + skipped.length <= 5}>
@@ -171,7 +181,7 @@ export function Consent({ answers, media, period, snapshot, refresh }: Props) {
           </div>
         </>}
       {periods.length > 0 && <>
-        <h3>管理這個瀏覽器的送件</h3>
+        {snapshot && <h3>管理這個瀏覽器的送件</h3>}
         {periods.map(target => <div key={target} className="community-row">
           <span>{target}{target === period && current ? ' · 已提交' : ''}</span>
           <button className="btn" type="button" disabled={busy} aria-label={'撤回回答 ' + target}

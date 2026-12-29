@@ -78,7 +78,6 @@ try {
       ),
     )
     const pending = async (index: number, answered: number) => {
-      await el('.slide-play:not([inert])').waitFor()
       assert.equal(await el('.slide-card strong').innerText(), names[index - 1])
       assert.ok((await el('.pl-progress').getAttribute('aria-label'))?.includes('已填 ' + answered + ' 家'))
       assert.equal(await el('.slide-scale [aria-checked=true]').count(), 0)
@@ -87,6 +86,121 @@ try {
       () => JSON.parse(document.getElementById('play-data')!.textContent!).ranked,
     )
     if (ranked[0] === 'yahoo' && ranked.length >= 4) assert.match(names[3], /Yahoo/)
+    if (width === 390) {
+      const box = (await el('.slide-deck').boundingBox())!
+      for (const direction of [-1, 1]) {
+        for (const delta of [0, 25, 55, 92])
+          await touch.send('Input.dispatchTouchEvent', {
+            type: delta ? 'touchMove' : 'touchStart',
+            touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 + direction * delta }],
+          })
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await pending(1, 0)
+        assert.equal(await el('.slide-scope').innerText(), direction < 0 ? '中間請點「多方並陳」' : '')
+      }
+      await el('.slide-card').tap()
+      await pending(1, 0)
+      assert.match(await el('.slide-scope').innerText(), /多方並陳/)
+      // Thumb arcs on the card can reach 45 degrees. Steeper gestures
+      // still show cancellation without committing a vote.
+      for (const [dx, dy] of [
+        [65, 80],
+        [-65, -80],
+        [65, 65],
+        [-65, 65],
+        [90, 90],
+      ]) {
+        for (let i = 0; i <= 8; i++)
+          await touch.send('Input.dispatchTouchEvent', {
+            type: i ? 'touchMove' : 'touchStart',
+            touchPoints: [
+              { x: box.x + box.width / 2 + (dx * i) / 8, y: box.y + box.height / 2 + (dy * i) / 8 },
+            ],
+          })
+        const miss = Math.abs(dy) > Math.abs(dx)
+        const expected = miss ? '放開取消' : dx > 0 ? '稍偏綠' : '稍偏藍'
+        assert.equal(await el('.slide-stamp').innerText(), expected)
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        if (miss) {
+          await pending(1, 0)
+          assert.match(await el('.slide-scope').innerText(), /再橫一點/)
+        } else {
+          await pending(2, 1)
+          assert.equal(await el('.pl-last b').textContent(), expected)
+          await tap('.pl-feedback .pl-link')
+          await pending(1, 0)
+        }
+      }
+      await panel('整排拖放')
+      for (let i = 0; i < 2; i++) await el('.sb-row').nth(i).locator('input').nth(i).tap()
+      const third = el('.sb-row').nth(2)
+      await third.locator('.sb-news').tap()
+      await el('dialog .rp-answer button').nth(2).tap()
+      assert.equal(await third.getAttribute('data-position'), '2')
+      await panel('從夯到拉')
+      await el('.tl-current').waitFor()
+      await page.waitForFunction(() => history.state?.leanPlaySheet === 1)
+      await page.goBack()
+      await el('.pl-top .pl-icon:focus').waitFor()
+      await page.waitForFunction(() => history.state?.leanPlaySheet === 1)
+      assert.equal(await third.getAttribute('data-position'), '2')
+      await tap('.sb-back')
+      await pending(4, 3)
+      if (ranked[0] === 'yahoo') {
+        const scope = el('.slide-scope')
+        assert.match(await scope.innerText(), /Yahoo/)
+        for (let i = 0; i <= 8; i++)
+          await touch.send('Input.dispatchTouchEvent', {
+            type: i ? 'touchMove' : 'touchStart',
+            touchPoints: [{ x: box.x + box.width / 2 - (65 * i) / 8, y: box.y + box.height / 2 + 10 * i }],
+          })
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await pending(4, 3)
+        assert.match(await scope.innerText(), /再橫一點/)
+        await scope.filter({ hasText: 'Yahoo' }).waitFor()
+        await el('.slide-scale button').nth(3).tap()
+        await tap('.pl-edit')
+        const actions = await el('.slide-actions button').evaluateAll((buttons) =>
+          buttons.map((button) => button.getBoundingClientRect()),
+        )
+        assert.equal(actions.length, 3)
+        assert.ok(actions.every((r) => r.width >= 44 && r.height >= 44))
+        const [picker, articles, skip] = actions
+        // The report strip sits between the mark and the rail. The picker
+        // and skip controls keep their order under the five keys.
+        const grip = (await el('.slide-grip').boundingBox())!
+        const mark = (await el('.slide-wordmark').boundingBox())!
+        assert.ok(mark.y + mark.height <= articles.y && articles.bottom <= grip.y)
+        assert.ok(picker.right <= skip.x && Math.abs(picker.y - skip.y) <= 1)
+        assert.ok(articles.width >= 0.8 * width)
+        const edit = (await el('.slide-deck').boundingBox())!
+        for (const [dx, dy] of [
+          [65, 80],
+          [80, 0],
+        ]) {
+          for (let i = 0; i <= 8; i++)
+            await touch.send('Input.dispatchTouchEvent', {
+              type: i ? 'touchMove' : 'touchStart',
+              touchPoints: [
+                { x: edit.x + edit.width / 2 + (dx * i) / 8, y: edit.y + edit.height / 2 + (dy * i) / 8 },
+              ],
+            })
+          if (!dy) await el('.slide-stamp').filter({ hasText: '維持稍偏綠' }).waitFor()
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+          if (dy) {
+            await scope.filter({ hasText: /再橫一點/ }).waitFor()
+            assert.equal(await selected(), '稍偏綠')
+          } else {
+            await pending(5, 4)
+            assert.equal(await el('.pl-last b').textContent(), '稍偏綠')
+            await el('.pl-feedback .pl-link').press('Enter')
+            await pending(4, 3)
+          }
+        }
+      }
+      await page.reload()
+      await pending(1, 0)
+    }
     assert.equal(await page.getByRole('button', { name: '下一家' }).count(), 0)
     assert.equal(await el('.slide-scale [role=radio]').count(), 5)
     assert.doesNotMatch(
@@ -95,13 +209,13 @@ try {
     )
     assert.equal(await el('.pl-preview').isVisible(), true)
     assert.equal(await el('.pl-preview').count(), 1)
-    assert.equal((await el('.pl-preview').innerText()).trim(), '看圖卡版型')
-    assert.match(await el('h1').innerText(), /你覺得近期政治報導偏哪邊/)
+    assert.equal((await el('.pl-preview').innerText()).trim(), '預覽分享圖卡')
+    assert.match(await el('h1').innerText(), /這家媒體的政治報導\s*偏哪邊/)
     assert.doesNotMatch(await el('.slide-play').innerText(), /近四週|近\s*28\s*天/)
     assert.equal(await el('.pl-dock .pl-main').count(), 0)
     await tap('.pl-preview')
     assert.ok(await el('.pl-sample canvas').isVisible())
-    assert.match(await el('.pl-head').innerText(), /圖卡版型/)
+    assert.match(await el('.pl-head').innerText(), /分享圖卡示意/)
     assert.equal(await el('dialog a, dialog .sp-mark, dialog .sp-actions').count(), 0)
     if (width === 390) {
       await el('.pl-sample .pl-main').press('Enter')
@@ -114,6 +228,61 @@ try {
     }
     await pending(1, 0)
     if (width === 320) {
+      const middle = page.getByRole('radio', { name: '多方並陳，呈現不同立場' })
+      assert.equal(await middle.innerText(), '多方並陳')
+      assert.equal(await middle.getAttribute('aria-checked'), 'false')
+      // A small drift inside the middle key is still a tap. Returning
+      // from another band must cancel, including at the same final offset.
+      const central = (await middle.boundingBox())!
+      const midway = (await el('.slide-grip').boundingBox())!
+      for (const [surface, offsets, accepts] of [
+        [midway, [0], false],
+        [midway, [0, 65, 0], false],
+        [central, [0, 13], true],
+        [central, [0, -17], true],
+        [central, [0, -65, -17], false],
+      ] as const) {
+        for (const [n, offset] of offsets.entries()) {
+          await touch.send('Input.dispatchTouchEvent', {
+            type: n ? 'touchMove' : 'touchStart',
+            touchPoints: [{ x: surface.x + surface.width / 2 + offset, y: surface.y + surface.height / 2 }],
+          })
+          if (!n && surface === midway) assert.match(await el('.slide-scope').innerText(), /多方並陳/)
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        if (accepts) {
+          await pending(2, 1)
+          assert.equal(await el('.pl-last b').innerText(), '多方並陳')
+          await tap('.pl-feedback .pl-link')
+        }
+        await pending(1, 0)
+      }
+      for (const surface of [midway, central]) {
+        for (const sign of [-1, 1]) {
+          for (const [i, dx] of [70, 43, 4].entries()) {
+            await touch.send('Input.dispatchTouchEvent', {
+              type: i ? 'touchMove' : 'touchStart',
+              touchPoints: [
+                { x: surface.x + surface.width / 2 + sign * dx, y: surface.y + surface.height / 2 },
+              ],
+            })
+          }
+          await el('.slide-stamp').filter({ hasText: '多方並陳' }).waitFor()
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+          await pending(2, 1)
+          assert.equal(await el('.pl-last b').innerText(), '多方並陳')
+          await tap('.pl-feedback .pl-link')
+        }
+      }
+      for (const startingPoint of ['.slide-wordmark', '.slide-grip']) {
+        await drag(startingPoint, 33)
+        await pending(1, 0)
+        await drag(startingPoint, 40)
+        await pending(2, 1)
+        assert.equal(await el('.pl-last b').textContent(), '稍偏綠')
+        assert.equal(await middle.getAttribute('aria-checked'), 'false')
+        await tap('.pl-feedback .pl-link')
+      }
       const grip = (await el('.slide-grip').boundingBox())!
       const cx = grip.x + grip.width / 2
       // Mobile Chrome can retarget a tap in the gap to either the rail or a key.
@@ -154,6 +323,8 @@ try {
           const expected = sign > 0 ? '稍偏綠' : '稍偏藍'
           await stamp.filter({ hasText: expected }).waitFor()
           const box = (await stamp.boundingBox())!
+          const landing = (await el('.slide-scale [data-active=true]').boundingBox())!
+          assert.ok(Math.abs(box.x + box.width / 2 - landing.x - landing.width / 2) < 1)
           const gap = grip.y - box.y - box.height
           if (top < 18) assert.ok(gap >= 18 - top && gap <= 35 - top)
           else assert.ok(Math.abs(gap) <= 12)
@@ -238,7 +409,7 @@ try {
       assert.deepEqual(await el('.slide-news').boundingBox(), newsBox)
       await page.touchscreen.tap(newsBox.x + newsBox.width / 2, newsBox.y + newsBox.height / 2)
       assert.ok((await el('dialog .pl-head').innerText()).includes(names[0]))
-      const back = (await el('.pl-foot button').boundingBox())!
+      const back = (await el('.pl-foot .rp-back').boundingBox())!
       const returnTap = () => page.touchscreen.tap(back.x + back.width / 2, back.y + back.height / 2)
       await returnTap()
       await page.waitForTimeout(165)
@@ -292,13 +463,13 @@ try {
       // At 220ms a repeated tap on the same answer can still be a double tap.
       // The rejected second tap must not postpone the next deliberate one.
       const tick = (await el('.slide-scale button').nth(4).boundingBox())!
-      const origin = Date.now() / 1000 - 0.45
-      const repeat = async (seconds: number) => {
+      let origin: number
+      const repeat = async (seconds: number, target = tick) => {
         const timestamp = origin + seconds
         await touch.send('Input.dispatchTouchEvent', {
           type: 'touchStart',
           timestamp,
-          touchPoints: [{ x: tick.x + tick.width / 2, y: tick.y + tick.height / 2 }],
+          touchPoints: [{ x: target.x + target.width / 2, y: target.y + target.height / 2 }],
         })
         await touch.send('Input.dispatchTouchEvent', {
           type: 'touchEnd',
@@ -306,11 +477,26 @@ try {
           touchPoints: [],
         })
       }
+      // A burst of short taps must never spill onto the next outlet.
+      await page.waitForTimeout(490)
+      origin = Date.now() / 1000 - 0.45
+      await repeat(0)
+      await repeat(0.15, (await el('.slide-scale button').nth(2).boundingBox())!)
+      await pending(2, 1)
+      await page.reload()
+      await page.waitForTimeout(490)
+      origin = Date.now() / 1000 - 0.45
+      for (const t of [0, 0.13, 0.26, 0.39]) await repeat(t)
+      await pending(2, 1)
+      await page.reload()
+      await pending(1, 0)
+      await page.waitForTimeout(480)
+      origin = Date.now() / 1000 - 0.45
       await repeat(0)
       await pending(2, 1)
       await repeat(0.22)
       await pending(2, 1)
-      await repeat(0.36)
+      await repeat(0.25)
       await pending(3, 2)
       await tap('.pl-dock .pl-main')
       await el('.sp-preview[aria-busy=false]').waitFor()
@@ -394,7 +580,7 @@ try {
         } else await close()
         if (name === '更生新聞') {
           assert.ok(
-            await el('.slide-grip svg').evaluate(
+            await el('.slide-thumb').evaluate(
               (icon) => getComputedStyle(icon).color !== getComputedStyle(icon).backgroundColor,
             ),
           )
@@ -430,7 +616,7 @@ try {
         if (name === 'Yahoo') assert.equal(await el('.pl-article[href*="tw.stock.yahoo.com"]').count(), 0)
         if (await el('.pl-stories .pl-article').count()) {
           const source = await el('.pl-source-note').innerText()
-          assert.match(source, /議政相關|近期報導/)
+          assert.match(source, /「(?:立院|立委|政治)」相關|近期報導/)
           assert.doesNotMatch(source, /預設「|搜尋「/)
           assert.equal(source.includes('關鍵字查無可用結果'), source.includes('不限主題'))
         }
@@ -490,24 +676,34 @@ try {
       }
       await page.reload()
       await pending(1, 0)
-      const skipTap = () => page.touchscreen.tap(skip.x + skip.width / 2, skip.y + skip.height / 2)
-      await skipTap()
-      await page.waitForTimeout(50)
-      await skipTap()
+      // Timestamp the two taps so a slow test runner cannot turn 50ms into a deliberate skip.
+      await page.waitForTimeout(190)
+      const pair = Date.now() / 1000 - 0.12
+      for (const offset of [0, 0.05]) {
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          timestamp: pair + offset,
+          touchPoints: [{ x: skip.x + skip.width / 2, y: skip.y + skip.height / 2 }],
+        })
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          timestamp: pair + offset + 0.02,
+          touchPoints: [],
+        })
+      }
       await pending(2, 0)
+      assert.equal(await el('.slide-scale button').nth(2).innerText(), '多方並陳')
       await tap('.pl-edit')
       assert.equal(await el('.slide-actions button').count(), 2)
-      assert.equal(await el('.pl-back').innerText(), '保留略過')
-      await tap('.slide-grip')
-      assert.match(await el('.slide-scope').innerText(), /立場多元/)
-      assert.equal(await el('.slide-midpoint').innerText(), '')
+      assert.equal(await el('.pl-back').innerText(), '返回')
+      assert.equal(await el('.slide-correction').innerText(), '已略過')
       await page.keyboard.press('Escape')
       await pending(2, 0)
       assert.match((await el('.pl-progress').getAttribute('aria-label')) ?? '', /略過 1/)
       await tap('.pl-feedback .pl-link')
       await pending(1, 0)
       assert.ok(await el('.pl-example').isVisible())
-      assert.equal((await el('.pl-example').innerText()).trim(), '看圖卡版型')
+      assert.equal((await el('.pl-example').innerText()).trim(), '預覽分享圖卡')
       await el('.pl-preview').waitFor({ timeout: 2400 })
       // Restoring the original, untouched all-answers default must include
       // the next answer. A deliberate subset stays fixed across restore.
@@ -518,17 +714,34 @@ try {
         }
         await tap('.pl-dock .pl-main')
         await tap('.sp-selection summary')
-        if (scope !== 'default') await el('.sp-select .pl-pick').nth(1).tap()
-        if (scope === 'fixed') await page.getByText('全選', { exact: true }).tap()
+        const auto = page.getByRole('switch', { name: '自動全選' })
+        if (scope === 'fixed') await auto.tap()
+        await el('.sp-select .pl-pick').nth(1).tap()
+        assert.equal(await auto.getAttribute('aria-checked'), 'false')
+        if (scope !== 'subset') await el('.sp-select .pl-pick').nth(1).tap()
+        if (scope === 'default') {
+          assert.equal(await auto.getAttribute('aria-checked'), 'true')
+          await auto.tap()
+          assert.equal(await auto.getAttribute('aria-checked'), 'false')
+          await auto.tap()
+        }
+        if (scope === 'fixed') assert.equal(await auto.getAttribute('aria-checked'), 'false')
         await page.getByText('全部取消', { exact: true }).tap()
         await page.getByText('還原選取', { exact: true }).tap()
         await tap('.sp-done')
         await close()
         assert.equal(await page.getByText('上筆未加入圖卡').count(), 0)
+        assert.equal(await el('.pl-fan img').count(), scope === 'default' ? 2 : 0)
         const fixed = page.getByRole('button', { name: /預覽圖卡.*已固定 2 家/ })
         assert.equal(await fixed.count(), scope === 'fixed' ? 1 : 0)
         await el('.slide-scale button').nth(2).tap()
         assert.equal(await page.getByText('上筆未加入圖卡').count(), scope === 'default' ? 0 : 1)
+        if (scope === 'default') {
+          assert.deepEqual(
+            await el('.pl-fan > span').evaluateAll((items) => items.map((el) => el.dataset.grade)),
+            ['0', '1', '2'],
+          )
+        } else assert.equal(await el('.pl-fan').count(), 0)
         await tap('.pl-dock .pl-main')
         await el('.sp-preview[aria-busy=false] canvas').waitFor()
         assert.match(
@@ -542,6 +755,24 @@ try {
         await close()
         await tap('.pl-feedback .pl-link')
         assert.equal(await fixed.count(), scope === 'fixed' ? 1 : 0)
+        if (scope !== 'default') {
+          await tap('.pl-dock .pl-main')
+          await tap('.sp-selection summary')
+          assert.match(
+            await el('.sp-selection summary').innerText(),
+            scope === 'fixed' ? /已固定 2\/2/ : /已固定 1\/2/,
+          )
+          await auto.tap()
+          assert.equal(await auto.getAttribute('aria-checked'), 'true')
+          await tap('.sp-done')
+          await close()
+          await el('.slide-scale button').nth(2).tap()
+          assert.equal(await fixed.count(), 0)
+          await tap('.pl-dock .pl-main')
+          await el('.sp-preview[aria-busy=false] canvas').waitFor()
+          assert.match(await el('.sp-selection summary').innerText(), /選媒體 3\/3/)
+          assert.ok((await el('.pl-canvas').getAttribute('aria-label'))!.includes(names[2]))
+        }
         await page.reload()
         await pending(1, 0)
       }
@@ -566,20 +797,25 @@ try {
       await page.waitForTimeout(450)
       await el('.slide-scale button').nth(1).tap()
       await pending(3, 2)
-      await tap('.pl-feedback .pl-link')
-      await pending(2, 1)
-      // One accidental repeat should not postpone the next deliberate undo.
-      await page.waitForTimeout(35)
-      await page.touchscreen.tap(
-        ...(await el('.pl-feedback .pl-link').evaluate((el): [number, number] => {
-          const b = el.getBoundingClientRect()
-          return [b.x + b.width / 2, b.y + b.height / 2]
-        })),
-      )
-      await pending(2, 1)
-      await page.waitForTimeout(215)
-      await tap('.pl-feedback .pl-link')
-      await pending(1, 0)
+      // Use input times, not runner delays. Ignore a second tap 35 ms later,
+      // without postponing a deliberate undo just outside the 165 ms guard.
+      await page.waitForTimeout(300)
+      const undoOrigin = Date.now() / 1000 - 0.25
+      for (const elapsed of [0, 0.035, 0.18]) {
+        const box = (await el('.pl-feedback .pl-link').boundingBox())!
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          timestamp: undoOrigin + elapsed,
+          touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+        })
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          timestamp: undoOrigin + elapsed + 0.02,
+          touchPoints: [],
+        })
+        if (elapsed < 0.18) await pending(2, 1)
+        else await pending(1, 0)
+      }
       await el('.slide-scale button').nth(2).tap()
       await pending(2, 1)
       await tap('.pl-progress')
@@ -587,13 +823,26 @@ try {
       await page.getByText('清除此答', { exact: true }).tap()
       await pending(1, 0)
       const beforeUndo = (await el('.pl-feedback .pl-link').boundingBox())!
-      const undoAt = () =>
-        page.touchscreen.tap(beforeUndo.x + beforeUndo.width / 2, beforeUndo.y + beforeUndo.height / 2)
-      await undoAt()
-      assert.equal(await selected(), '多元')
-      assert.ok(await el('.pl-clear').isVisible())
-      await page.waitForTimeout(540)
-      await undoAt()
+      // A restored answer has only one removal action. A second tap in
+      // the burst must not remove it, but an intentional later tap can.
+      const restoredAt = Date.now() / 1000 - 0.25
+      for (const elapsed of [0, 0.035, 0.15]) {
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          timestamp: restoredAt + elapsed,
+          touchPoints: [{ x: beforeUndo.x + beforeUndo.width / 2, y: beforeUndo.y + beforeUndo.height / 2 }],
+        })
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          timestamp: restoredAt + elapsed + 0.02,
+          touchPoints: [],
+        })
+        if (elapsed < 0.15) {
+          assert.equal(await selected(), '多方並陳 · 呈現不同立場')
+          assert.equal(await el('.pl-clear').count(), 0)
+          assert.equal(await el('.pl-feedback .pl-link').innerText(), '撤掉此答')
+        }
+      }
       await pending(1, 0)
       assert.equal(await el('dialog').count(), 0)
       await page.reload()
@@ -615,7 +864,7 @@ try {
     // not a second feed of entertainment and unrelated headlines.
     assert.equal(await el('.pl-feed button').count(), 0)
     const source = await el('.pl-source-note').innerText()
-    assert.match(source, /議政相關|近期報導/)
+    assert.match(source, /「(?:立院|立委|政治)」相關|近期報導/)
     assert.doesNotMatch(source, /預設「|搜尋「/)
     assert.ok(await el('dialog').evaluate((d) => d.scrollTop === 0))
     if (await el('dialog .pl-article').count()) {
@@ -634,6 +883,7 @@ try {
       assert.equal(await el('.pl-stories details').count(), 0)
       const presetTerm = await el('.pl-find input').inputValue()
       if (presetTerm) {
+        assert.ok(source.includes('「' + presetTerm + '」相關'))
         assert.ok((await el('.pl-search-news').textContent())?.includes('預設搜尋「' + presetTerm + '」'))
         const matches = (await el('.pl-article').allInnerTexts()).map((line) => line.includes(presetTerm))
         assert.deepEqual(matches, [...matches].sort().reverse(), 'Direct headline matches should come first')
@@ -684,8 +934,13 @@ try {
       const expectScale = async () =>
         assert.ok(await el('.slide-scale').evaluate((e) => e === document.activeElement))
       await expectScale()
+      assert.match(await el('.slide-scope').innerText(), /1 到 5 預選.*Enter 確認/)
       await page.keyboard.press('Enter')
       await page.keyboard.press('Space')
+      await pending(2, 1)
+      assert.match(await el('.slide-scope').innerText(), /1 到 5 預選.*Enter 確認/)
+      await page.keyboard.press('Tab')
+      await el('.slide-scale button:nth-child(3):focus').waitFor()
       await pending(2, 1)
       const expectFocus = async (index: number) =>
         assert.ok(
@@ -696,7 +951,7 @@ try {
       await el('.pl-edit').press('Enter')
       await expectFocus(1)
       const original = (await el('.slide-scale button').nth(1).boundingBox())!
-      const gripAtEdit = (await el('.slide-grip svg').boundingBox())!
+      const gripAtEdit = (await el('.slide-thumb').boundingBox())!
       const originX = original.x + original.width / 2
       assert.ok(Math.abs(gripAtEdit.x + gripAtEdit.width / 2 - originX) <= 1)
       // A 20px drift from the edge of a saved thumb is not a new answer.
@@ -716,10 +971,7 @@ try {
       }
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       assert.equal(await selected(), '稍偏藍')
-      await tap('.slide-grip')
-      assert.match(await el('.slide-scope').innerText(), /下方「立場多元」/)
-      assert.equal(await selected(), '稍偏藍')
-      // The whole area above the visible rail uses the card's distance rule.
+      // A one-step swipe above the visible rail starts from the saved answer.
       const edgeY = (await el('.slide-grip').boundingBox())!.y
       for (const offset of [-9, -7, -1]) {
         for (const [step, x] of [originX, originX + original.width / 2, originX + original.width].entries()) {
@@ -728,21 +980,21 @@ try {
             touchPoints: [{ x, y: edgeY + offset - step * 20 }],
           })
         }
-        await el('.slide-stamp').filter({ hasText: '稍偏綠' }).waitFor()
+        await el('.slide-stamp').filter({ hasText: '多方並陳' }).waitFor()
         await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
         assert.equal(await selected(), '稍偏藍')
       }
       // In edit mode the thumb starts on the saved answer. Dragging it
-      // all the way to the middle is an explicit change to 多元.
+      // all the way to the middle is an explicit change to the middle.
       for (const [step, x] of [originX, originX + original.width / 2, originX + original.width].entries()) {
         await touch.send('Input.dispatchTouchEvent', {
           type: step ? 'touchMove' : 'touchStart',
           touchPoints: [{ x, y: gripAtEdit.y + gripAtEdit.height / 2 }],
         })
       }
-      await el('.slide-stamp').filter({ hasText: '多元' }).waitFor()
+      await el('.slide-stamp').filter({ hasText: '多方並陳' }).waitFor()
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-      assert.equal(await el('.pl-last b').innerText(), '多元')
+      assert.equal(await el('.pl-last b').innerText(), '多方並陳')
       await expectScale()
       await tap('.pl-feedback .pl-link')
       await expectScale()
@@ -760,6 +1012,10 @@ try {
       const restored = el('.pl-dock [role=status]')
       assert.equal(await restored.textContent(), names[0] + '，已回到稍偏藍')
       assert.equal(await restored.locator('button').count(), 0)
+      const removeRestored = el('.pl-feedback .pl-link')
+      assert.equal(await el('.pl-clear').count(), 0)
+      assert.equal(await removeRestored.innerText(), '撤掉此答')
+      assert.equal(await removeRestored.getAttribute('aria-label'), '撤掉此答，' + names[0] + '，稍偏藍')
       await el('.pl-progress').press('Enter')
       await el('dialog .pl-pick').first().press('Enter')
       await expectFocus(1)
@@ -785,6 +1041,36 @@ try {
       const grip = (await el('.slide-grip').boundingBox())!
       const trackTap = (fraction: number) =>
         page.touchscreen.tap(grip.x + grip.width * fraction, grip.y + grip.height / 2)
+      for (const sign of [-1, 1]) {
+        await trackTap(0.5 + (sign * 45) / grip.width)
+        await pending(1, 0)
+        for (const distance of [65, 140]) {
+          await el('.slide-scale button')
+            .nth(sign > 0 ? 0 : 4)
+            .press('Enter')
+          await el('.pl-edit').press('Enter')
+          const original = await selected()
+          const centre = (await el('.slide-card').boundingBox())!
+          for (const offset of [0, sign * distance, 1]) {
+            await touch.send('Input.dispatchTouchEvent', {
+              type: offset ? 'touchMove' : 'touchStart',
+              touchPoints: [{ x: centre.x + centre.width / 2 + offset, y: centre.y + centre.height / 2 }],
+            })
+          }
+          await el('.slide-stamp').filter({ hasText: '放開取消' }).waitFor()
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+          assert.equal(await selected(), original)
+          await drag('.slide-card', sign * distance)
+          assert.equal(
+            await el('.pl-last b').innerText(),
+            (distance === 65 ? '稍偏' : '明顯偏') + (sign > 0 ? '綠' : '藍'),
+          )
+          await el('.pl-feedback .pl-link').press('Enter')
+          await el('.pl-back').press('Enter')
+          await el('.pl-feedback .pl-link').press('Enter')
+          await pending(1, 0)
+        }
+      }
       await trackTap(0.97)
       await pending(2, 1)
       assert.equal(await el('.pl-last b').textContent(), '明顯偏綠')
@@ -793,15 +1079,17 @@ try {
       await pending(2, 1)
       assert.equal(await el('.pl-last b').textContent(), '稍偏藍')
       await tap('.pl-feedback .pl-link')
+      // Tapping the blank grip is exploratory, the centre key is explicit.
       await trackTap(0.5)
       await pending(1, 0)
-      // Tapping the centre shows a hint without consuming the next tap.
+      assert.match(await el('.slide-scope').innerText(), /左右滑/)
+      await el('.slide-scale button').nth(2).tap()
+      await pending(2, 1)
+      assert.equal(await el('.pl-last b').textContent(), '多方並陳')
+      await tap('.pl-feedback .pl-link')
+      await pending(1, 0)
       // The outer halves of both endpoint dots must be selectable too.
-      assert.ok(await el('.slide-grip svg').isVisible())
-      const hint = el('.slide-midpoint')
-      assert.match(await hint.innerText(), /下方「立場多元」/)
-      const hintBox = (await hint.boundingBox())!
-      assert.ok(Math.abs(grip.y - hintBox.y - hintBox.height) <= 12)
+      assert.ok(await el('.slide-thumb').isVisible())
       await trackTap(1 + 12 / grip.width)
       await pending(2, 1)
       assert.equal(await el('.pl-last b').textContent(), '明顯偏綠')
@@ -809,9 +1097,25 @@ try {
       await trackTap(-12 / grip.width)
       await pending(2, 1)
       assert.equal(await el('.pl-last b').textContent(), '明顯偏藍')
+      await el('.pl-edit').press('Enter')
+      const cardBox = (await el('.slide-card').boundingBox())!
+      for (const fraction of [0.5, 0.99]) {
+        await touch.send('Input.dispatchTouchEvent', {
+          type: fraction === 0.5 ? 'touchStart' : 'touchMove',
+          touchPoints: [{ x: cardBox.x + cardBox.width * fraction, y: cardBox.y + cardBox.height / 2 }],
+        })
+      }
+      await el('.slide-stamp').filter({ hasText: '明顯偏綠' }).waitFor()
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      await trackTap(0.5)
+      await pending(2, 1)
+      assert.equal(await el('.pl-last b').textContent(), '多方並陳')
       await tap('.pl-feedback .pl-link')
+      await el('.pl-back').press('Enter')
+      await el('.pl-feedback .pl-link').press('Enter')
+      await pending(1, 0)
       // A one-pixel threshold crossing must not make the thumb jump across the quiet zone.
-      const thumb = el('.slide-grip svg')
+      const thumb = el('.slide-thumb')
       const cx = grip.x + grip.width / 2
       for (const dx of [0, 25, 35, 36, 40, 35]) {
         await touch.send('Input.dispatchTouchEvent', {
@@ -824,7 +1128,7 @@ try {
         )
         const pos = (await thumb.boundingBox())!
         assert.ok(Math.abs(pos.x + pos.width / 2 - cx - dx) <= 1)
-        assert.equal(await el('.slide-stamp').innerText(), dx >= 36 ? '稍偏綠' : '放開取消')
+        assert.equal(await el('.slide-stamp').innerText(), dx >= 40 ? '稍偏綠' : '放開取消')
         const badge = (await el('.slide-stamp').boundingBox())!
         assert.ok(Math.abs(grip.y - badge.y - badge.height) <= 12)
       }
@@ -841,8 +1145,25 @@ try {
       await pending(2, 1)
       assert.equal(await el('.pl-last b').textContent(), '稍偏綠')
       await tap('.pl-feedback .pl-link')
-      // A quick horizontal fling followed immediately by undo must not lose that tap.
       const logo = (await el('.slide-wordmark').boundingBox())!
+      // From the centre, swiping the logo and sliding the thumb must
+      // show the same preview and cancellation at the same distance.
+      for (const dx of [0, 25, 35, 36, 40, 35]) {
+        await touch.send('Input.dispatchTouchEvent', {
+          type: dx ? 'touchMove' : 'touchStart',
+          touchPoints: [{ x: cx + dx, y: logo.y + logo.height / 2 }],
+        })
+        if (!dx) continue
+        await el('.slide-stamp')
+          .filter({ hasText: dx < 40 ? '放開取消' : '稍偏綠' })
+          .waitFor()
+        const pos = (await thumb.boundingBox())!
+        assert.equal(pos.x + pos.width / 2 - cx < grip.width / 8, dx < 40)
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await pending(1, 0)
+      assert.equal(await el('.slide-scope').innerText(), '再滑遠一點，或直接點選')
+      // A quick horizontal fling followed immediately by undo must not lose that tap.
       for (const dx of [0, 34, 72, 127])
         await touch.send('Input.dispatchTouchEvent', {
           type: dx ? 'touchMove' : 'touchStart',
@@ -852,8 +1173,7 @@ try {
       await pending(2, 1)
       await tap('.pl-feedback .pl-link')
       await pending(1, 0)
-      // Keep small nudges quiet on the thumb and the logo. The grip
-      // can reach the adjacent colour with a shorter drag than the logo.
+      // Keep small nudges quiet on both the thumb and the logo.
       const range = (await el('.slide-scale').boundingBox())!.width
       for (const place of ['.slide-wordmark', '.slide-grip']) {
         await drag(place, 35)
@@ -895,7 +1215,7 @@ try {
     await pending(1, 0)
     assert.equal(await el('.pl-dock .pl-main').count(), 0)
     assert.equal(await el('.slide-scale b').count(), 5)
-    for (const drift of [10, -20, 38]) {
+    for (const drift of [10, -20, 38, -39]) {
       await drag('.slide-card', drift)
       await pending(1, 0)
     }
@@ -948,6 +1268,21 @@ try {
     const row = el('.sb-row')
     assert.equal(await row.first().getAttribute('data-position'), '0')
     assert.equal(await row.nth(1).getAttribute('data-position'), '2')
+    for (const slot of [row.first().locator('.sb-skip'), row.nth(2).locator('input').first()]) {
+      await slot.focus()
+      await page.keyboard.press('PageDown')
+      await el('.sb-list:focus').waitFor()
+      const scroll = await el('.sb-list').evaluate((box) => box.scrollTop)
+      assert.ok(scroll > 0)
+      await page.keyboard.press('Tab')
+      await el('.sb-news:focus').waitFor()
+      assert.equal(await el('.sb-list').evaluate((box) => box.scrollTop), scroll)
+      await el('.sb-list').focus()
+      await page.keyboard.press('Space')
+      assert.equal(await row.first().getAttribute('data-position'), '0')
+      assert.equal(await row.nth(2).getAttribute('data-position'), null)
+      await el('.sb-list').evaluate((box) => (box.scrollTop = 0))
+    }
     await news('.sb-news')
     await row.nth(2).scrollIntoViewIfNeeded()
     await drag('.sb-row:nth-child(3) .sb-logo', '.sb-row:nth-child(3) .sb-track label:last-of-type')
@@ -999,8 +1334,22 @@ try {
       image.evaluate((el) =>
         Array.from((el as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, 1, 1).data),
       )
+    const entry = (await el('.sp-settings > summary').boundingBox())!
+    assert.ok(entry.y + entry.height <= page.viewportSize()!.height + 1)
     const settings = () => tap('.sp-settings > summary')
     await settings()
+    await el('.sp-settings[open]').waitFor()
+    await page.waitForFunction(() => {
+      const settings = document.querySelector('.sp-settings[open]')!
+      const top = document.querySelector('dialog .pl-head')!.getBoundingClientRect().bottom
+      const last = settings.querySelector('.sp-data > summary')!.getBoundingClientRect()
+      const picture = document.querySelector('.sp-frame canvas')!.getBoundingClientRect()
+      return (
+        picture.top >= top - 1 &&
+        settings.getBoundingClientRect().top >= top - 1 &&
+        last.bottom <= innerHeight
+      )
+    })
     for (const band of ['明顯偏藍', '稍偏藍', '多元', '稍偏綠', '明顯偏綠']) {
       assert.ok((await image.getAttribute('aria-label'))!.includes(band + '，網站 '))
     }
@@ -1050,6 +1399,8 @@ try {
       }),
     )
     await signature.fill('@lean_test')
+    await page.keyboard.press('Tab')
+    await page.getByRole('button', { name: '下載圖片' }).and(el(':focus')).waitFor()
     await rendered()
     assert.ok((await image.getAttribute('aria-label'))?.startsWith('@lean_test。'))
     assert.ok((await snapshot()) !== unsigned)
@@ -1058,6 +1409,26 @@ try {
     assert.match(await el('.pl-head button').first().innerText(), /確認離開/)
     assert.equal(await el('.pl-caption').innerText(), '離開將清除署名')
     assert.equal(await signature.inputValue(), '@lean_test')
+    if (width === 390) {
+      const exportSigned = async () => {
+        const save = page.waitForEvent('download')
+        await page.getByText('下載圖片').tap()
+        assert.equal(await (await save).failure(), null)
+        assert.equal(await signature.getAttribute('data-exported'), 'true')
+      }
+      await exportSigned()
+      await signature.fill('@lean_edited')
+      await rendered()
+      await close()
+      assert.equal(await el('.pl-caption').innerText(), '離開將清除署名')
+      await exportSigned()
+      await page.keyboard.press('Escape')
+      await el('dialog').waitFor({ state: 'detached' })
+      await tap('.pl-dock .pl-main')
+      await rendered()
+      assert.equal(await anonymous.getAttribute('aria-pressed'), 'true')
+      await settings()
+    }
     await anonymous.tap()
     await rendered()
     assert.equal(await image.getAttribute('aria-label'), data)
@@ -1077,12 +1448,10 @@ try {
       await rendered()
       await page.keyboard.press('Escape')
       assert.equal(await signature.inputValue(), '很長的暱稱'.repeat(4))
-      assert.ok(await sign.evaluate((e) => document.activeElement === e))
-      await page.keyboard.press('Escape')
       await el('.pl-resume:focus').waitFor()
       assert.match(await el('.pl-caption').innerText(), /離開將清除/)
       assert.equal(await signature.inputValue(), '很長的暱稱'.repeat(4))
-      await page.keyboard.press('Enter')
+      await page.keyboard.press('Escape')
       await el('dialog').waitFor({ state: 'detached' })
       await tap('.pl-dock .pl-main')
       await rendered()
@@ -1120,6 +1489,17 @@ try {
     await tap('.sp-logos summary')
     await mark.tap()
     await rendered()
+    assert.ok(
+      await el('.sp-inspect').evaluate((button) => {
+        const r = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+      }),
+    )
+    await tap('.sp-inspect')
+    await el('.sp-pan canvas').waitFor()
+    await page.keyboard.press('Escape')
+    await el('.sp-enlarged').waitFor({ state: 'detached' })
+    await el('.sp-inspect:focus').waitFor()
     assert.equal(await mark.getAttribute('aria-pressed'), 'false')
     await full.tap()
     await rendered()
@@ -1172,23 +1552,35 @@ try {
     await tap('.sp-mode input')
     await rendered()
     await tap('.sp-friends summary')
+    await el('dialog[aria-label=比對文字卡]').waitFor()
+    assert.ok(await el('#sp-copy').isHidden())
+    await tap('.sp-manual')
     assert.ok(await el('textarea[readonly]').evaluate((e) => e.scrollHeight <= e.clientHeight + 1))
     const card = await el('textarea[readonly]').inputValue()
     assert.ok(!card.includes(last))
-    assert.ok(card.includes('明顯偏藍') && card.includes('多元') && card.includes('明顯偏綠'))
+    assert.ok(card.includes('明顯偏藍') && card.includes('多方並陳') && card.includes('明顯偏綠'))
     await el('textarea:not([readonly])').fill(card)
     assert.equal(await el('.sp-pair').count(), 4)
-    for (const field of ['#sp-pasted', '#sp-copy']) {
-      await el(field).press('Escape')
-      await el('.sp-friends summary:focus').waitFor()
-      assert.equal(await el('#sp-pasted').inputValue(), card)
-      assert.equal(await el('.sp-pair').count(), 4)
-    }
-    await page.keyboard.press('Escape')
-    await el('.sp-friends:not([open])').waitFor()
+    assert.ok(await el('#sp-copy').isHidden())
+    await el('.pl-head .friend-close').press('Enter')
+    await el('.pl-head .friend-close[data-confirm=true]').press('Enter')
+    await el('dialog').waitFor({ state: 'detached' })
+    await tap('.pl-dock .pl-main')
+    await rendered()
+    await tap('.sp-friends summary')
+    assert.equal(await el('#sp-pasted').inputValue(), '')
+    await el('#sp-pasted').fill(card)
+    await tap('.sp-back-card')
+    await el('.sp-back-compare').waitFor()
+    assert.ok(await el('.sp-friends:not([open])').isHidden())
+    const settingsAt = await el('.sp-settings > summary').boundingBox()
     await page.touchscreen.tap(width / 2, 8)
+    await el('.pl-resume[data-confirm=true]').waitFor()
+    assert.match(await el('.pl-resume').innerText(), /確認離開/)
+    assert.deepEqual(await el('.sp-settings > summary').boundingBox(), settingsAt)
     assert.equal(await el('.pl-caption').innerText(), '離開將清除比對文字')
     assert.equal(await el('#sp-pasted').inputValue(), card)
+    await settings()
     await format(0)
     const expected = await snapshot()
     const save = page.waitForEvent('download')
@@ -1199,10 +1591,10 @@ try {
       expected === 'data:image/png;base64,' + (await readFile(await download.path())).toString('base64'),
     )
     assert.match(download.suggestedFilename(), /\.png$/)
-    await close()
-    assert.match(await el('.pl-head button').first().innerText(), /確認離開/)
     assert.equal(await el('#sp-pasted').inputValue(), card)
-    await close()
+    assert.equal(await el('.pl-caption').innerText(), '續填保留朋友卡')
+    await tap('.pl-resume')
+    await el('dialog').waitFor({ state: 'detached' })
     await el('.pl-dock .pl-main').focus()
     await page.keyboard.press('Enter')
     await rendered()
@@ -1231,7 +1623,7 @@ try {
       assert.ok(
         await el('.sp-selection .sp-select').evaluate((list) => list.scrollHeight <= list.clientHeight),
       )
-      await page.getByText('只選前 3 家').tap()
+      await page.getByText('前 3 家', { exact: true }).tap()
       await rendered()
       await page.getByText('全部取消').tap()
       await close()
@@ -1422,6 +1814,20 @@ try {
       }
       const beforeZoom = await snapshot()
       await zoomCorner()
+      await tap('.sp-zoom')
+      assert.ok(
+        await el('.sp-pan[data-zoom=true]').evaluate((box) => {
+          const image = box.querySelector('canvas')!.getBoundingClientRect()
+          const view = box.getBoundingClientRect()
+          // The central 760 design pixels contain all the logos.
+          return (
+            image.left + (image.width * 220) / 1200 >= view.left - 1 &&
+            image.left + (image.width * 980) / 1200 <= view.right + 1
+          )
+        }),
+      )
+      await page.keyboard.press('Escape')
+      await el('.sp-enlarged').waitFor({ state: 'detached' })
       assert.equal(await snapshot(), beforeZoom)
       await settings()
       await tap('.sp-logos summary')
@@ -1455,6 +1861,16 @@ try {
       await zoomCorner()
       await el('.sp-formats button').nth(2).tap()
       await rendered()
+      await tap('.sp-zoom')
+      assert.ok(
+        await el('.sp-pan[data-zoom=true]').evaluate(
+          (box) => box.querySelector('canvas')!.clientWidth >= box.clientWidth - 1 && box.scrollTop === 0,
+        ),
+      )
+      await tap('.sp-scale')
+      await el('.sp-pan[data-zoom=false]').waitFor()
+      await page.keyboard.press('Escape')
+      await el('.sp-enlarged').waitFor({ state: 'detached' })
       await tap('.sp-selection summary')
       await page.getByText('全部取消').tap()
       for (const name of ['Yahoo', '聯合報', '沃草']) {
@@ -1466,6 +1882,7 @@ try {
       assert.equal(await search.inputValue(), '沃草')
       await search.fill('')
       assert.equal(await el('.sp-selection .pl-pick').count(), 3)
+      assert.ok(await page.getByRole('switch', { name: '自動全選' }).isDisabled())
       await search.fill('中央社')
       assert.equal(await el('.sp-selection .pl-pick').count(), 0)
       assert.ok(await page.getByText('只選符合的 0 家').isDisabled())
@@ -1479,7 +1896,13 @@ try {
       assert.equal(await el('.sp-selection .pl-pick[aria-pressed=true]').count(), 3)
       await search.fill('')
       assert.equal(await el('.sp-selection .pl-pick[aria-pressed=true]').count(), 3)
-      await page.getByText('全選', { exact: true }).tap()
+      const syncAll = page.getByRole('switch', { name: '自動全選' })
+      await syncAll.tap()
+      assert.equal(await syncAll.getAttribute('aria-checked'), 'true')
+      // Re-selecting the last item by hand keeps an explicitly fixed list fixed.
+      await syncAll.tap()
+      await tap('.sp-selection .pl-pick')
+      await tap('.sp-selection .pl-pick')
       await rendered()
       await sign.tap()
       await page.waitForTimeout(150) // Allow the pending details toggle to run.
@@ -1500,7 +1923,7 @@ try {
       assert.match(await el('.sp-selection summary').innerText(), /60\/61/)
       assert.ok(!(await image.getAttribute('aria-label'))?.includes(names[60]))
       await tap('.sp-selection summary')
-      await page.getByText('全選', { exact: true }).tap()
+      await el('.sp-selection .pl-pick[aria-pressed=false]').tap()
       await rendered()
       assert.equal(await wide.count(), 61)
       assert.match(await el('.sp-selection summary').innerText(), /已固定 61\/61/)
@@ -1513,13 +1936,11 @@ try {
       for (let i = 0; i < 61; i++) {
         if (i) await page.waitForTimeout(440) // Deliberate repeated skips are distinct from a double tap.
         await tap('.slide-actions button:last-child')
-        await el('.slide-play:not([inert])').waitFor()
       }
       await el('dialog .pl-pick').first().waitFor()
       assert.equal(await el('.pl-canvas').count(), 0)
       await tap('dialog .pl-pick')
       await el('.slide-scale button').nth(2).tap()
-      await el('.slide-play:not([inert])').waitFor()
       assert.equal(await el('.slide-card strong').innerText(), names[1])
       await tap('.pl-dock .pl-main')
       await rendered()
@@ -1528,7 +1949,6 @@ try {
       assert.equal(await el('dialog .pl-pick').count(), 60)
       await tap('dialog .pl-pick')
       await el('.slide-scale button').nth(4).tap()
-      await el('.slide-play:not([inert])').waitFor()
       assert.equal(await el('.slide-card strong').innerText(), names[2])
       assert.equal(await el('dialog').count(), 0)
     }

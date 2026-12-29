@@ -21,6 +21,14 @@ try {
     await p.route(/^https?:/, (r) => r.abort())
     await p.goto(pathToFileURL('private/play/index.html').href)
     const el = (s: string) => p.locator(s)
+    const checkQuote = async (original: string) => {
+      const quote = el('.air-quote blockquote span')
+      await quote.waitFor()
+      const text = await quote.textContent()
+      assert.ok(text && original.startsWith(text))
+      assert.doesNotMatch(text, /[，、：；,:;\s]$/u)
+      assert.match(original.slice(text.length), /^[，、：；,:;\s]*$/u)
+    }
     const click = async (name: string) => p.getByRole('button', { name, exact: true }).tap()
     const openTopics = async () => {
       await el('.pl-top .pl-icon').tap()
@@ -31,7 +39,6 @@ try {
     const { rounds, rows }: Bundle = JSON.parse((await el('#play-data').textContent()) ?? '{}')
     assert.ok(rounds?.length)
     await el('.slide-scale button').first().tap()
-    await el('.slide-play:not([inert])').waitFor()
     const card = await el('.slide-card strong').innerText()
     const answer = await el('.pl-last').innerText()
     await openTopics()
@@ -64,20 +71,30 @@ try {
       await topics.nth(i).tap()
       assert.equal((await el('.air-badge').innerText()).trim(), 'AI 草稿 · 待人工覆核')
       assert.equal(await el('.air-choices button').count(), 3)
-      assert.ok((await el('.air-explain').innerText()).includes(round.questions[0].quote))
+      await checkQuote(round.questions[0].quote)
       assert.equal(await el('.air-comparison').count(), 0)
       if (!i) {
         await el('.air-choices button').first().tap()
         await click('看解釋')
       } else await click('略過看解釋')
       assert.ok((await el('.air-explain').last().innerText()).includes('草稿參考答案'))
+      const answer = el('.air-explain:focus')
+      await answer.waitFor()
+      const area = (await answer.boundingBox())!
+      const top = (await el('.pl-head').boundingBox())!
+      const bottom = (await el('.air-actions').boundingBox())!
+      assert.ok(area.y < bottom.y && area.y + area.height > top.y + top.height)
+      if (area.height + top.height <= bottom.y - top.y) {
+        assert.ok(area.y >= top.y + top.height && area.y + area.height <= bottom.y)
+      }
       await click('下一題')
       assert.equal(await el('.air-choices button').count(), 3)
-      assert.ok((await el('.air-explain').innerText()).includes(round.questions[1].quote))
+      await checkQuote(round.questions[1].quote)
       if (!i) {
         await el('.air-choices button').last().tap()
         await click('完成加題')
       } else await el('.air-actions .pl-link').tap()
+      await checkQuote(round.questions[1].quote)
       await click('逐家對照 AI 判讀')
       assert.match(await el('.air-panel').innerText(), /AI 生成草稿/)
       assert.doesNotMatch(await el('.air-panel').innerText(),/lean-body-|gpt-|sky-quality/)
@@ -87,6 +104,8 @@ try {
         assert.equal(await el('.air-note p').textContent(), source.excerpt)
         assert.ok((await el('.air-note').innerText()).includes(source.chars + ' 字'))
         assert.deepEqual(await el('.air-comparison b').allTextContents(), [source.headlineTone, source.tone])
+        if (source.reading.status === 'proposed') await checkQuote(source.reading.quote)
+        else assert.equal(await el('.air-quote').count(), 0)
         assert.ok(
           await p.evaluate(
             () =>

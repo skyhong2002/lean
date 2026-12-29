@@ -1,10 +1,10 @@
 import { percentText, trafficBands, type Spectrum } from './posterTraffic'
-import { labels, type Point } from './scale'
+import type { Point } from './scale'
 
 export type ScaleEntry = { id: string; name: string; point: Point }
 const title = '我眼中的媒體'
 const host = 'lean.comeout.tw'
-export const answerUrl = 'https://' + host + '/#readers'
+export const answerUrl = 'https://' + host + (import.meta.env?.MODE === 'production-play' ? '/' : '/#readers')
 export const invitation = '換你了，你怎麼看這些媒體？'
 
 export function posterAuthor(input: string) {
@@ -13,35 +13,6 @@ export function posterAuthor(input: string) {
     .replace(/[\p{Cc}\p{Bidi_Control}\u200B\uFEFF]/gu, '')
     .trim()
     .replace(/\s+/gu, ' ')
-}
-
-const note = '個人觀察，非媒體立場定論，也不代表我的政治認同。'
-
-export function scaleText(rows: ScaleEntry[], period: string) {
-  return [
-    `Lean · ${title} · 五段量尺`,
-    period,
-    ...rows.map((row) => row.name + '　' + labels[row.point]),
-    note,
-    '換你了，哪一家跟我看法最不同？',
-  ].join('\n')
-}
-
-// Compare only the visible, same-period text. No opaque metadata or external links.
-export function parseScaleCard(input: string, period: string, outlets: readonly { name: string; id: string }[]) {
-  if (input.length > 8000) return null
-  const plain = input.replaceAll('\r\n', '\n').trim()
-  const lines = plain.split('\n').slice(2, -2)
-  if (!lines.length || lines.length > outlets.length) return null
-  const rows: ScaleEntry[] = []
-  for (const line of lines) {
-    const [name, label] = line.split('　')
-    const matches = outlets.filter((m) => m.name === name)
-    const point = labels.findIndex((text) => text === label)
-    if (point < 0 || matches.length !== 1 || rows.some((r) => r.name === name)) return null
-    rows.push({ id: matches[0].id, name, point: point as Point })
-  }
-  return scaleText(rows, period) === plain ? rows : null
 }
 
 export type PosterFormat = '4:5' | '9:16' | 'free'
@@ -65,8 +36,21 @@ const palettes = {
   },
 } as const
 const lowContrastMarks = new Set(['taisounds', 'knews', 'rti', 'ebc', 'hakkatv', 'daai', 'people', 'ltn'])
-export const paleMarks = new Set(['nextapple', 'mirrordaily', 'life', 'cdn_news', 'ksnews', 'musou', 'coolloud'])
+export const paleMarks = new Set([
+  'nextapple',
+  'mirrordaily',
+  'life',
+  'cdn_news',
+  'ksnews',
+  'musou',
+  'coolloud',
+  'businesstoday',
+])
 type Mark = { image: HTMLImageElement; wordmark: boolean }
+export function validMarkUrl(url?: string): url is string {
+  return !!url && (url.startsWith('data:image/png;base64,') ||
+    /^\/(?:marks|media)\/[a-z0-9_-]+\.png(?:\?v=[a-f0-9]{12})?$/.test(url))
+}
 export async function loadMarks(
   rows: ScaleEntry[],
   catalog: { id: string; icon: string; wordmark?: string }[],
@@ -79,7 +63,7 @@ export async function loadMarks(
       if (!outlet) return
       for (const wordmark of full.has(id) ? [true, false] : [false]) {
         const url = wordmark ? outlet.wordmark : outlet.icon
-        if (!url?.startsWith('data:image/png;base64,')) continue
+        if (!validMarkUrl(url)) continue
         const image = new Image()
         image.src = url
         try {
@@ -287,7 +271,14 @@ export function scalePoster(
   let y = top
   groups.forEach(({ name, compact, height, lines, rowHeight }, i) => {
     const start = fixed ? (height - lines.length * rowHeight) / 2 + 16 : 68
-    text(name, 600, y + (lines.length ? start - (fixed ? 21 : 26) : height / 2), fixed ? 32 : 36, contrast[i], 300)
+    text(
+      name,
+      600,
+      y + (lines.length ? start - (fixed ? 21 : 26) : height / 2),
+      fixed ? 32 : 36,
+      contrast[i],
+      300,
+    )
     lines.forEach((batch, j) => {
       const cy = y + start + rowHeight * (j + 0.5)
       focus ??= {
@@ -357,7 +348,10 @@ export function scalePoster(
           const center = textStart + available / 2
           const chars = Array.from(name)
           if (chars.length > 7 && /[一-龥]/.test(name) && available < 310) {
-            const cut = name.indexOf(' ') > 0 ? name.indexOf(' ') : Math.ceil(chars.length / 2)
+            // Keep the Latin brand on one line in a two-line text label.
+            const split = name.search(/(?<=[a-z0-9])(?=[一-龥])/i)
+            const cut =
+              name.indexOf(' ') > 0 ? name.indexOf(' ') : split > 0 ? split : Math.ceil(chars.length / 2)
             const size = Math.min(31, tileH / 2.25)
             text(chars.slice(0, cut).join(''), center, cy - size * 0.55, size, contrast[i], available)
             text(chars.slice(cut).join('').trim(), center, cy + size * 0.55, size, contrast[i], available)

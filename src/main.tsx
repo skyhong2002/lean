@@ -1,5 +1,7 @@
 import { PublicBoard } from './community/PublicBoard'
 import { Community } from './community/Community'
+import { Withdrawals } from './community/Consent'
+import { ReaderWithdrawals } from './community/ReaderWithdrawals'
 import { Studio } from './expressions/Studio'
 import { Insights } from './insights/Insights'
 import { Topics } from './topics/Topics'
@@ -37,13 +39,9 @@ function route(): Page {
   return destinations.find(id=>location.hash === '#/' + id) ?? 'home'
 }
 
-function App() {
-  const [period,setPeriod] = useState(() => observationPeriod())
-  const [page, setPage] = useState<Page>(route)
-  const [round, setRound] = useState(() => readRound(location.hash))
-  const guide = useGuide(page === 'contribute' && round.length ? roundHash(round) : publicHash(page))
-  const [mode, setMode] = useState<string>()
-  const [outlet, setOutlet] = useState<string>()
+const previous = import.meta.env.MODE === 'account' || import.meta.env.BASE_URL === '/previous/'
+
+function useSession(reset: (clearDraft: boolean) => void, onLoginError?: () => void) {
   const [session,setSession] = useState<Session | null>(null)
   const [oauthError,setOauthError] = useState(false)
   const user = session?.user ?? null
@@ -52,6 +50,107 @@ function App() {
   const channel = useRef<BroadcastChannel | null>(null)
   const [locked,setLocked] = useState(false)
   const [notice,setNotice] = useState('')
+
+  useEffect(() => {
+    // Back/forward cache can restore an entire JS heap, including private choices.
+    function onRestore(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', onRestore)
+    return () => window.removeEventListener('pageshow', onRestore)
+  }, [])
+
+  function setUser(next: User | null, notify = true) {
+    if (notify && sessionRef.current?.user?.id !== next?.id) channel.current?.postMessage('changed')
+    generation.current++
+    const updated = { ...sessionRef.current!, user: next }
+    bindAccount(next)
+    sessionRef.current = updated
+    setSession(updated)
+    setLocked(false)
+    if (!next) reset(true)
+    setNotice('')
+    setOauthError(false)
+  }
+
+  useEffect(() => {
+    if (location.protocol === 'file:') return
+    let active = true
+    function expire() {
+      setUser(null,false)
+      setNotice('登入狀態已改變，已清除本頁內容。請重新登入。')
+    }
+    async function check() {
+      const current = ++generation.current
+      try {
+        const value = await api<Session>('/api/me')
+        if (!active || generation.current !== current) return
+        if (typeof value.google !== 'boolean') throw Error()
+        if (sessionRef.current?.user && sessionRef.current.user.id !== value.user?.id) expire()
+        else if (sessionRef.current && !sessionRef.current.user && value.user) {
+          setNotice('這個瀏覽器已在另一頁登入，儲存前請確認帳號。')
+          reset(false)
+        }
+        setLocked(false)
+        bindAccount(value.user)
+        sessionRef.current = value
+        setSession(value)
+        if (location.hash === '#login-error') {
+          history.replaceState(null,'',location.pathname + (previous ? '#/history' : ''))
+          setOauthError(true)
+          onLoginError?.()
+        }
+      } catch {
+        if (active && generation.current === current && (previous || sessionRef.current?.user)) setLocked(true)
+      }
+    }
+    function refresh() { if (!document.hidden) void check() }
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel.current = new BroadcastChannel('lean-session')
+      channel.current.onmessage = () => {
+        if (sessionRef.current?.user) expire()
+        void check()
+      }
+    }
+    void check()
+    window.addEventListener('focus',refresh)
+    document.addEventListener('visibilitychange',refresh)
+    window.addEventListener('lean-session-ended',expire)
+    return () => {
+      active = false
+      channel.current?.close()
+      channel.current = null
+      window.removeEventListener('focus',refresh)
+      document.removeEventListener('visibilitychange',refresh)
+      window.removeEventListener('lean-session-ended',expire)
+    }
+  },[])
+
+  return { session, user, setUser, locked, notice, oauthError }
+}
+
+function SessionError() {
+  return <main className="flow">
+    <h1>無法確認登入狀態</h1>
+    <p>已暫時隱藏私人內容。請檢查網路後重試。</p>
+    <button type="button" className="btn" onClick={() => window.dispatchEvent(new Event('focus'))}>重新確認</button>
+  </main>
+}
+
+function App() {
+  const { session, user, setUser, locked, notice, oauthError } = useSession(clear => {
+    if (clear) {
+      publicVisits.current.clear()
+      resetDraft()
+    }
+    returnHome()
+  }, () => setPage('login'))
+  const [period,setPeriod] = useState(() => observationPeriod())
+  const [page, setPage] = useState<Page>(route)
+  const [round, setRound] = useState(() => readRound(location.hash))
+  const guide = useGuide(page === 'contribute' && round.length ? roundHash(round) : publicHash(page))
+  const [mode, setMode] = useState<string>()
+  const [outlet, setOutlet] = useState<string>()
   const [answers, setAnswers] = useState<Answers>({})
   const [activeId, setActiveId] = useState('')
   // History may retain the public roster and a random key. The selected brand
@@ -106,15 +205,6 @@ function App() {
     focusTarget.current?.focus({ preventScroll: true })
   }, [page])
 
-  useEffect(() => {
-    // Back/forward cache can restore an entire JS heap, including private choices.
-    function onRestore(event: PageTransitionEvent) {
-      if (event.persisted) window.location.reload()
-    }
-    window.addEventListener('pageshow', onRestore)
-    return () => window.removeEventListener('pageshow', onRestore)
-  }, [])
-
   function resetDraft() {
     ballotVisits.current.clear()
     setAnswers({})
@@ -128,75 +218,6 @@ function App() {
     setRound([])
     setPage('home')
   }
-
-  function setUser(next: User | null, notify = true) {
-    if (notify && sessionRef.current?.user?.id !== next?.id) channel.current?.postMessage('changed')
-    generation.current++
-    const updated = { ...sessionRef.current!, user: next }
-    bindAccount(next)
-    sessionRef.current = updated
-    setSession(updated)
-    setLocked(false)
-    if (!next) {
-      publicVisits.current.clear()
-      resetDraft()
-      returnHome()
-    }
-    setNotice('')
-    setOauthError(false)
-  }
-
-  useEffect(() => {
-    if (location.protocol === 'file:') return
-    let active = true
-    function expire() {
-      setUser(null,false)
-      setNotice('登入狀態已改變，已清除本頁內容。請重新登入。')
-    }
-    async function check() {
-      const current = ++generation.current
-      try {
-        const value = await api<Session>('/api/me')
-        if (!active || generation.current !== current || typeof value.google !== 'boolean') return
-        if (sessionRef.current?.user && sessionRef.current.user.id !== value.user?.id) expire()
-        else if (sessionRef.current && !sessionRef.current.user && value.user) {
-          setNotice('這個瀏覽器已在另一頁登入，儲存前請確認帳號。')
-          returnHome()
-        }
-        setLocked(false)
-        bindAccount(value.user)
-        sessionRef.current = value
-        setSession(value)
-        if (location.hash === '#login-error') {
-          history.replaceState(null,'',location.pathname)
-          setOauthError(true)
-          setPage('login')
-        }
-      } catch {
-        if (active && generation.current === current && sessionRef.current?.user) setLocked(true)
-      }
-    }
-    function refresh() { if (!document.hidden) void check() }
-    if (typeof BroadcastChannel !== 'undefined') {
-      channel.current = new BroadcastChannel('lean-session')
-      channel.current.onmessage = () => {
-        if (sessionRef.current?.user) expire()
-        void check()
-      }
-    }
-    void check()
-    window.addEventListener('focus',refresh)
-    document.addEventListener('visibilitychange',refresh)
-    window.addEventListener('lean-session-ended',expire)
-    return () => {
-      active = false
-      channel.current?.close()
-      channel.current = null
-      window.removeEventListener('focus',refresh)
-      document.removeEventListener('visibilitychange',refresh)
-      window.removeEventListener('lean-session-ended',expire)
-    }
-  },[])
 
   function restore(row: Saved) {
     ballotVisits.current.clear()
@@ -264,20 +285,13 @@ function App() {
     setMetrics(prev => recordShare(prev, event))
   }
 
-  if (locked) return <main className="flow">
-    <h1>無法確認登入狀態</h1>
-    <p>已暫時隱藏私人內容。請檢查網路後重試。</p>
-    <button type="button" className="btn" onClick={() => window.dispatchEvent(new Event('focus'))}>重新確認</button>
-  </main>
+  if (locked) return <SessionError/>
   const results = () => navigate('results')
   return (
     <Directory.Provider value={directory}>
       <Header page={page} guide={guide} user={user} online={!!session}
         onExplore={explore} onAccount={navigate} onSignOut={() => setUser(null)} onHome={() => navigate('home')} answered={Object.keys(answers).length} total={MEDIA.length}
         onResults={results} onStudy={() => navigate('study')} />
-      {import.meta.env.BASE_URL === '/previous/' && <p className="local-notice">
-        舊版紀錄與工具。要撤回舊回答，請到「貢獻觀察」的「查看總覽」。 <a href="/">回到即時版</a>
-      </p>}
       <div hidden={guide.visible} ref={focusTarget} tabIndex={-1} className="page-content">
         {notice && <p className="local-notice" role="alert">{notice}</p>}
         {page !== 'home' && !!missing.length && !!MEDIA.length && <div className="local-notice">
@@ -330,10 +344,74 @@ function App() {
   )
 }
 
-if (location.protocol !== 'file:') {
+function PreviousAccount() {
+  const [screen, setScreen] = useState<'history' | 'settings'>('history')
+  const { session, user, setUser, locked, notice, oauthError } = useSession(() => setScreen('history'))
+  const theme = user?.theme ?? 'system'
+  useEffect(() => {
+    const query = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      document.documentElement.dataset.theme = theme === 'system' ? query.matches ? 'dark' : 'light' : theme
+    }
+    apply()
+    query.addEventListener('change', apply)
+    return () => query.removeEventListener('change', apply)
+  }, [theme])
+
+  if (locked) return <SessionError/>
+  // Never auto-open another account's private history after a cross-tab change.
+  if (notice) return <main className="flow account">
+    <h1>登入狀態已改變</h1>
+    <p role="alert">已隱藏作答紀錄。請重新確認登入狀態。</p>
+    <button type="button" className="btn" onClick={() => location.reload()}>重新確認</button>
+  </main>
+  if (!session) return <main className="flow account"><p role="status">確認登入狀態中…</p></main>
+  return <Account screen={screen} user={user} google={session.google} onUser={setUser}
+    onNavigate={page => setScreen(page === 'settings' ? 'settings' : 'history')}
+    hasDraft={false} oauthError={oauthError} />
+}
+
+// The former contribution link was the documented entry point for withdrawals.
+function previousRoute() {
+  if (location.pathname.endsWith('/method/')) return
+  if (location.hash === '#/withdraw' || location.hash === '#/contribute') return 'withdraw'
+  if (location.hash === '#/history' || location.hash === '#login-error') return 'history'
+}
+
+function Previous() {
+  const [page, setPage] = useState(previousRoute)
+  useEffect(() => {
+    function change() {
+      setPage(previousRoute())
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [])
+  useEffect(() => {
+    if (!page) location.replace('/')
+    document.title = page === 'withdraw' ? '撤回舊版回答｜Lean' : '帳號與作答紀錄｜Lean'
+  }, [page])
+  if (!page) return null
+  return <>
+    <nav className="flow account account-row" aria-label="舊版紀錄">
+      <a className="flow-link" href="/">回到 Lean</a>
+      {page === 'history' ? <a className="flow-link" href="#/withdraw">撤回舊版回答</a>
+        : <a className="flow-link" href="#/history">帳號與作答紀錄</a>}
+    </nav>
+    {page === 'withdraw' ? <main className="flow account community">
+      <h1>撤回舊版回答</h1>
+      <p>請用當時送出回答的瀏覽器撤回。撤回不需要登入，也不會刪除帳號裡的作答紀錄。清除網站資料會遺失撤回憑證。</p>
+      <ReaderWithdrawals />
+      <Withdrawals />
+    </main> : <PreviousAccount />}
+  </>
+}
+
+if (location.protocol !== 'file:' && !previous) {
   for (const [rel,href] of [['manifest','/manifest.webmanifest'],['apple-touch-icon','/pwa/icon-192.png']]) {
     document.head.append(Object.assign(document.createElement('link'), {rel,href}))
   }
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode>{previous ? <Previous /> : <App />}</StrictMode>)

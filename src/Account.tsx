@@ -1,8 +1,8 @@
 import { ALL_MEDIA } from './catalog'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useContext, useEffect, useState, type FormEvent } from 'react'
 import { ArrowRight, History, LogOut, RefreshCw, Settings, Trash2 } from 'lucide-react'
 import { api, type Saved, type User } from './api'
-import { DirectoryStatus, useMedia } from './live'
+import { Directory, DirectoryStatus } from './live'
 import { answerLabels, summary } from './model'
 import './account.css'
 
@@ -11,7 +11,7 @@ type AccountProps = {
   google: boolean
   screen: 'login' | 'settings' | 'history'
   onUser: (user: User | null) => void
-  onRestore: (row: Saved) => void
+  onRestore?: (row: Saved) => void
   onNavigate: (page: 'home' | 'login' | 'history' | 'settings' | 'ballot') => void
   hasDraft: boolean
   oauthError: boolean
@@ -37,7 +37,7 @@ function NameField({ name = '' }: { name?: string }) {
   </div>
 }
 
-function Login({ google, oauthError, onUser, onNavigate, hasDraft }: AccountProps) {
+function Login({ google, oauthError, onUser, onNavigate, onRestore, hasDraft }: AccountProps) {
   const [register, setRegister] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(oauthError ? 'Google 登入未完成，請重試或使用帳號和密碼。' : '')
@@ -67,7 +67,7 @@ function Login({ google, oauthError, onUser, onNavigate, hasDraft }: AccountProp
     <div className="flow-heading">
       <div>
         <h1>{register ? '建立帳號' : '登入 Lean'}</h1>
-        <p>登入後可以儲存作答紀錄，也可以不登入直接標註。</p>
+        <p>{onRestore ? '登入後可以儲存作答紀錄，也可以不登入直接標註。' : '登入後可查看或刪除舊版作答紀錄。'}</p>
       </div>
     </div>
     <div className="flow-panel account-panel">
@@ -106,13 +106,13 @@ function Login({ google, oauthError, onUser, onNavigate, hasDraft }: AccountProp
         {hasDraft && <small>Google 登入會離開此頁，未儲存的作答將遺失。使用帳號密碼登入可保留本次作答。</small>}
       </div>}
     </div>
-    <button className="flow-link" disabled={busy} onClick={() => onNavigate('ballot')}>
+    {onRestore && <button className="flow-link" disabled={busy} onClick={() => onNavigate('ballot')}>
       {hasDraft ? '返回本次作答' : '先不登入，直接標註'}
-    </button>
+    </button>}
   </main>
 }
 
-function SettingsPage({ user, onUser, onNavigate, hasDraft }: AccountProps & { user: User }) {
+function SettingsPage({ user, onUser, onNavigate, hasDraft, onRestore }: AccountProps & { user: User }) {
   const [busy, setBusy] = useState(false)
   const [confirmation, setConfirmation] = useState('')
   const [error, setError] = useState('')
@@ -178,7 +178,8 @@ function SettingsPage({ user, onUser, onNavigate, hasDraft }: AccountProps & { u
     <details className="account-danger" onToggle={event => { if (!event.currentTarget.open) setConfirmation('') }}>
       <summary>刪除帳號</summary>
       <form className="account-form" method="post" onSubmit={event => { event.preventDefault(); void perform('delete') }}>
-        <p>將永久刪除這個 Lean 帳號、所有已儲存的作答紀錄和本機草稿。這項操作無法復原。</p>
+        <p>{onRestore ? '將永久刪除這個 Lean 帳號、所有已儲存的作答紀錄和本機草稿。' :
+          '將永久刪除這個 Lean 帳號和所有已儲存的作答紀錄。已提交的回答需另行撤回。'}這項操作無法復原。</p>
         <div className="account-field">
           <label htmlFor="confirm-delete">請輸入 DELETE 確認</label>
           <input id="confirm-delete" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={confirmation}
@@ -198,7 +199,8 @@ const savedTime = new Intl.DateTimeFormat('zh-TW', {
 })
 
 function HistoryPage({ onNavigate, onRestore, hasDraft }: AccountProps) {
-  const { media: MEDIA } = useMedia()
+  // The archive has no live directory. Include every historical outlet.
+  const MEDIA = useContext(Directory)?.media ?? ALL_MEDIA
   const [rows, setRows] = useState<Saved[]>([])
   const [refresh, setRefresh] = useState(0)
   const [busy, setBusy] = useState(true)
@@ -253,7 +255,7 @@ function HistoryPage({ onNavigate, onRestore, hasDraft }: AccountProps) {
     <div className="flow-heading">
       <div>
         <h1>作答紀錄</h1>
-        <p>展開查看已儲存的選項，或載入一筆紀錄繼續標註。</p>
+        <p>{onRestore ? '展開查看已儲存的選項，或載入一筆紀錄繼續標註。' : '展開紀錄查看已儲存的選項。刪除私人紀錄不會撤回群體統計回答。'}</p>
       </div>
       <div className="flow-actions">
         <button className="btn" disabled={busy} onClick={() => setRefresh(value => value + 1)}>
@@ -278,9 +280,9 @@ function HistoryPage({ onNavigate, onRestore, hasDraft }: AccountProps) {
               <small>儲存於 <time dateTime={row.createdAt}>{date}</time>（台北時間）</small>
             </div>
             <div className="flow-actions">
-              <button className="btn" disabled={busy} onClick={() => {
+              {onRestore && <button className="btn" disabled={busy} onClick={() => {
                 if (!hasDraft || window.confirm('載入會取代本機未儲存的作答。確定繼續？')) onRestore(row)
-              }}>載入作答</button>
+              }}>載入作答</button>}
               <button className="btn account-remove" disabled={busy} onClick={() => void remove(row)}>
                 <Trash2 size={16} />刪除
               </button>
@@ -297,6 +299,6 @@ function HistoryPage({ onNavigate, onRestore, hasDraft }: AccountProps) {
         </li>
       })}
     </ul>
-    <button className="flow-link" onClick={() => onNavigate('ballot')}>{hasDraft ? '繼續本次作答' : '開始標註'}<ArrowRight size={16} /></button>
+    {onRestore && <button className="flow-link" onClick={() => onNavigate('ballot')}>{hasDraft ? '繼續本次作答' : '開始標註'}<ArrowRight size={16} /></button>}
   </main>
 }

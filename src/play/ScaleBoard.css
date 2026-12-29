@@ -1,4 +1,5 @@
 .play[data-mode='1'] {
+  max-width: 860px;
   display: grid;
   grid-template-rows: auto auto minmax(150px, 1fr) auto;
   height: 100dvh;
@@ -228,5 +229,15 @@
   }
   .sb-news {
     font-size: 14px;
+  }
+}
+
+@media (max-width: 375px) {
+  .play[data-mode='1'] .pl-top .pl-progress svg {
+    display: none;
+  }
+  .play[data-mode='1'] .sb-back {
+    margin-inline: auto;
+    white-space: nowrap;
   }
 }

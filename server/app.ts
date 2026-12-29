@@ -1,6 +1,9 @@
 import { loadNews } from './news.ts'
 import { content } from './content.ts'
-import { community } from './community.ts'
+import { community, scaleCommunity, tierCommunity } from './community.ts'
+import { liveCoverage } from './liveCoverage.ts'
+import { reportPhoto, withThumbnails } from './livePhotos.ts'
+import { playDirectory } from './playDirectory.ts'
 import { SubmissionError } from './submissions.ts'
 import { createServer, type IncomingMessage } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
@@ -16,6 +19,9 @@ type Config = {
   google?: GoogleConfig
   mediaOrigin?: string
   community?: boolean
+  tiers?: boolean
+  scale?: boolean
+  trafficFile?: string
   contentFile?: string
 }
 
@@ -89,8 +95,12 @@ export function createApp(config: Config) {
     limits.set(k, { count: 1, expires: until(600) })
   }
   const group = community(db,key,config.community === true)
+  const tiers = tierCommunity(db,key,config.tiers === true)
+  const scale = scaleCommunity(db,key,config.scale === true)
   function cleanup() {
     group.cleanup()
+    tiers.cleanup()
+    scale.cleanup()
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now())
     db.prepare('DELETE FROM flows WHERE expires<=?').run(Date.now())
     for (const [k,b] of limits) if (b.expires <= Date.now()) limits.delete(k)
@@ -147,6 +157,30 @@ export function createApp(config: Config) {
       }
       if (get && path === '/api/media' && directorySource) return send(await currentDirectory())
       if (get && path === '/api/media/catalog' && directorySource) return send(await currentDirectory(true))
+      const ip = digest(String(req.headers['x-lean-client'] || req.socket.remoteAddress || 'local'))
+      if (get && path === '/api/play' && directorySource) {
+        throttle('play:' + ip, 180)
+        const [catalog, ranked] = await Promise.all([
+          currentDirectory(true), currentDirectory().catch(() => undefined),
+        ])
+        return send(await playDirectory(catalog, ranked?.ranking, config.trafficFile))
+      }
+      if (get && path === '/api/play/reports' && directorySource) {
+        const id = url.searchParams.get('media') ?? ''
+        const keyword = url.searchParams.get('q') ?? undefined
+        throttle('reports:' + ip, 240)
+        const groups = await liveCoverage(id, keyword)
+        if (keyword !== undefined && !groups.reference) throw new Failure(503,'暫時無法搜尋報導。')
+        return send(withThumbnails(id,groups))
+      }
+      const photo = /^\/media\/report\/([a-f0-9]{64})$/.exec(path)
+      if (get && photo && directorySource) {
+        throttle('photos:' + ip, 720)
+        const image = await reportPhoto(photo[1])
+        if (!image) throw new Failure(404,'圖片暫缺。')
+        res.writeHead(200, { 'Content-Type': image.type, 'Cache-Control': 'private, max-age=300' })
+        return res.end(image.data)
+      }
       const avatar = /^\/media\/channels\/([1-9]\d*)\.png$/.exec(path)
       const icon = /^\/media\/([a-z0-9_-]+)\.png$/.exec(path)
       if (get && (avatar || icon) && directorySource) {
@@ -156,7 +190,6 @@ export function createApp(config: Config) {
         res.end(data)
         return
       }
-      const ip = digest(String(req.headers['x-lean-client'] || req.socket.remoteAddress || 'local'))
       if (get && path === '/auth/google' && google) {
         throttle('oauth:' + ip, 40)
         const flow = beginGoogle(google)
@@ -169,40 +202,45 @@ export function createApp(config: Config) {
         res.setHeader('Set-Cookie',cookie('oauth','',0))
         const binding = digest(readCookie('oauth') + '.' + url.searchParams.get('state'))
         const flow = db.prepare('DELETE FROM flows WHERE binding=? AND expires>? RETURNING nonce,verifier').get(binding,Date.now())
-        if (!flow || url.searchParams.has('error')) return redirect('/#login-error')
+        if (!flow || url.searchParams.has('error')) return redirect('/previous/#login-error')
         try {
           const account = await finishGoogle(google,url.searchParams.get('code') ?? '',{nonce:String(flow.nonce),verifier:String(flow.verifier)})
           const sub = digest(account.sub)
           const name = account.name.replace(/[\p{Cc}\p{Cf}]/gu,'').slice(0,40).trim() || '讀者'
           db.prepare('INSERT INTO users(id,google_id,name) VALUES(?,?,?) ON CONFLICT(google_id) DO NOTHING').run(randomUUID(),sub,name)
           session(String(db.prepare('SELECT id FROM users WHERE google_id=?').get(sub)!.id))
-          return redirect('/')
-        } catch { return redirect('/#login-error') }
+          return redirect('/previous/#/history')
+        } catch { return redirect('/previous/#login-error') }
       }
       const body = post ? await readBody(req) : {}
-      if (path === '/api/community') {
+      if (path === '/api/community' || path === '/api/tiers' || path === '/api/scale') {
+        const isPlay = path !== '/api/community'
+        const ballot = path === '/api/scale' ? scale : isPlay ? tiers : group
         if (post) {
           const withdrawing = body.action === 'withdraw'
-          throttle((withdrawing ? 'withdraw:' : 'community:') + ip, withdrawing ? 150 : 60)
+          throttle(path + (withdrawing ? ':withdraw:' : ':submit:') + ip, withdrawing ? 150 : 60)
           // Withdrawal and private history must work even if either source is down.
           if (directorySource && body.action === 'submit') {
-            const accepted = group.retry(body)
+            const accepted = ballot.retry(body)
             if (accepted) return send(accepted)
             try {
-              const {media} = await currentDirectory()
+              // Both D scales include the full catalog, including unranked outlets.
+              const {media} = await currentDirectory(isPlay)
               if (Object.keys(body.answers as object).some(id => !media.some(item=>item.id===id)))
                 throw new Failure(400,'作答名單已更新，請回到貢獻頁核對媒體。')
             } catch (error) {
               // A concurrent submission or withdrawal takes precedence over a lookup error.
-              const completed = group.retry(body)
+              const completed = ballot.retry(body)
               if (completed) return send(completed)
               throw error
             }
           }
-          return send(group.write(body))
+          return send(ballot.write(body))
         }
         const period = url.searchParams.get('period') ?? ''
-        const snapshot = group.read(period,String(req.headers['x-lean-receipt'] ?? ''),url.searchParams.get('view') ?? period)
+        const receipt = String(req.headers['x-lean-receipt'] ?? '')
+        const view = url.searchParams.get('view') ?? (isPlay ? null : period)
+        const snapshot = ballot.read(period,receipt,view)
         const {current} = snapshot
         return send({...snapshot,current:current && {channel:current.channel,revision:current.revision}})
       }
