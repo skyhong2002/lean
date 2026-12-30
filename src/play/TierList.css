@@ -722,7 +722,7 @@
   }
 }
 @media (min-width: 580px) and (max-height: 600px) {
-  .tl-play:not([data-paired='true']) {
+  .tl-play:where(:not([data-paired='true'])) {
     max-width: 1000px;
     --tier-unit: clamp(44px, (100dvh - 126px) / 5, 72px);
 
