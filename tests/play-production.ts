@@ -252,6 +252,15 @@ try {
     await q('.reader-empty button').click()
     await expect(q('.slide-card')).toBeVisible()
     await q('.dh-back').click()
+    // An all-skipped round has no card. Start playing must reopen the chosen outlet.
+    await q('.dh-grid button').first().click()
+    const skippedName = await q('.slide-card strong').innerText()
+    await q('.slide-skip').click()
+    await expect(q('.round-title')).toContainText('已評 0 家，略過 1 家')
+    await q('.dh-back').click()
+    await q('.dh-mine').click()
+    await q('.reader-empty button').click()
+    await expect(q('.slide-card strong')).toHaveText(skippedName)
     assert.deepEqual(changes, [])
     provider = null
     await page.goto(origin + '/')

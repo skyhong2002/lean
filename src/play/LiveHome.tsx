@@ -625,6 +625,7 @@ export function LiveHome({
   const done = (id: string) => rated(tier, id)
   const count = ids.filter(done).length
   const finished = (mode: boolean) => !!roundIds && !!(mode === initialTier ? roundComplete : otherRoundComplete)
+  const hasRatings = (mode: boolean) => ids.some((id) => rated(mode, id))
   const complete = finished(tier)
   const matches = directoryMedia.filter((item) => find(query, item))
   function toList() {
@@ -781,9 +782,10 @@ export function LiveHome({
             <Management
               {...drafts}
               initialTier={tier}
-              current={(mode) => finished(mode) && ids.some((id) => rated(mode, id))}
+              current={(mode) => finished(mode) && hasRatings(mode)}
               play={(mode) => {
-                if (ids.length) start(mode, undefined, validInvite)
+                if (finished(mode) && !hasRatings(mode)) start(mode, ids[0], ids)
+                else if (ids.length) start(mode, undefined, validInvite)
                 else {
                   choose(mode)
                   open('pick')
