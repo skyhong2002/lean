@@ -217,8 +217,10 @@ function List({
   skippedOnly,
   current,
   batch,
+  revisingEarlier,
 }: {
   batch?: typeof media
+  revisingEarlier?: boolean
   current?: string
   answers: Ratings
   skippedOnly: boolean
@@ -259,7 +261,12 @@ function List({
       </div>
       {visible.length ? (
         <small>
-          {visible.length} 家 · {batch && group !== 4 ? '點選會加入本輪' : '點選前往作答或修改'}
+          {visible.length} 家 ·{' '}
+          {!batch || group === 4
+            ? '點選前往作答或修改'
+            : revisingEarlier
+              ? '只將未評媒體加入本輪'
+              : '點選會加入本輪'}
         </small>
       ) : (
         <div className="pl-empty" role="status">
@@ -1633,6 +1640,7 @@ function Play() {
           {panel === 'list' && (
             <List
               batch={production ? batch : undefined}
+              revisingEarlier={revisingEarlier}
               current={id}
               answers={answers}
               skippedOnly={revisit && !revisingEarlier}

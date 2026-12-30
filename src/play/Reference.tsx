@@ -407,8 +407,10 @@ export function ReportRail({ item, period }: { item: Media; period: string }) {
 export function openReportSearch() {
   const panel = document.querySelector<HTMLDetailsElement>('.pl-rail .pl-search-news')
   if (!panel) return
-  panel.open = true
-  panel.querySelector('input')?.focus()
+  // On first open, onToggle focuses and selects the default query together.
+  // Focusing earlier would let the delayed selection overwrite the first keystroke.
+  if (panel.open) panel.querySelector('input')?.focus()
+  else panel.open = true
   panel.scrollIntoView({ block: 'nearest' })
 }
 
