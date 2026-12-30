@@ -18,7 +18,9 @@ import { Share } from './Share'
 import { Study } from './Study'
 import { Home } from './Home'
 import { Contribute } from './Contribute'
-import { Account } from './Account'
+import { Account, ArchiveTabs } from './Account'
+import { Wordmark } from './art/Art'
+import { Images } from 'lucide-react'
 import { Save } from './Save'
 import { api, bindAccount, type Session, type Saved, type User } from './api'
 
@@ -137,6 +139,7 @@ function SessionError() {
     <h1>無法確認登入狀態</h1>
     <p>已暫時隱藏私人內容。請檢查網路後重試。</p>
     <button type="button" className="btn" onClick={() => window.dispatchEvent(new Event('focus'))}>重新確認</button>
+    {previous && <ArchiveTabs />}
   </main>
 }
 
@@ -367,8 +370,9 @@ function PreviousAccount() {
     <h1>登入狀態已改變</h1>
     <p role="alert">已隱藏作答紀錄。請重新確認登入狀態。</p>
     <button type="button" className="btn" onClick={() => location.reload()}>重新確認</button>
+    <ArchiveTabs />
   </main>
-  if (!session) return <main className="flow account"><p role="status">確認登入狀態中…</p></main>
+  if (!session) return <main className="flow account"><ArchiveTabs /><p role="status">確認登入狀態中…</p></main>
   return <Account screen={screen} user={user} google={session.google} onUser={setUser}
     onNavigate={page => setScreen(page === 'settings' ? 'settings' : 'history')}
     hasDraft={false} oauthError={oauthError} />
@@ -396,20 +400,22 @@ function Previous() {
     document.title = page === 'withdraw' ? '撤回舊版回答｜Lean' : '帳號與作答紀錄｜Lean'
   }, [page])
   if (!page) return null
-  return <>
-    <nav className="flow account account-row" aria-label="舊版紀錄">
-      <a className="flow-link" href="/">回到 Lean</a>
-      {page === 'history' ? <a className="flow-link" href="#/withdraw">撤回舊版回答</a>
-        : <a className="flow-link" href="#/history">帳號與作答紀錄</a>}
-    </nav>
+  return <div className="reader-page">
+    <header>
+      <div>
+        <a className="reader-link" href="/" aria-label="回到 Lean"><Wordmark /></a>
+        <a className="reader-link" href="/#/withdraw"><Images size={17} aria-hidden />我的圖卡</a>
+      </div>
+    </header>
     {page === 'withdraw' ? <main className="flow account community">
-      <h1>撤回舊版回答</h1>
-      <p>請用當時送出回答的瀏覽器撤回。撤回不需要登入，也不會刪除帳號裡的作答紀錄。清除網站資料會遺失撤回憑證。</p>
-      <p>曾提交媒體立場或從夯到拉？請到<a className="flow-link" href="/#/withdraw">我的提交與撤回</a>，展開相應玩法。</p>
+      <h1>帳號與作答紀錄</h1>
+      <ArchiveTabs withdraw />
+      <p>請用原瀏覽器撤回，無須登入。清除網站資料會遺失撤回憑證，撤回不會刪除私人紀錄。</p>
       <ReaderWithdrawals />
       <Withdrawals />
+      <a className="reader-link" href="/#/withdraw"><Images size={17} aria-hidden />管理媒體立場與從夯到拉的評分</a>
     </main> : <PreviousAccount />}
-  </>
+  </div>
 }
 
 if (location.protocol !== 'file:' && !previous) {

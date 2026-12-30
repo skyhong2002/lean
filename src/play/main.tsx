@@ -1118,7 +1118,6 @@ function Play() {
         key={invitation}
         initialTier={fromTierHome}
         answers={answers}
-        period={period}
         ratings={ranking}
         friends={(toTier, ids) => {
           rememberTierHome(toTier)

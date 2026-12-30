@@ -207,7 +207,7 @@ function Distribution({ scope, snapshot, ratings }: { scope: Scope; snapshot: Sn
 
 // Old answers retain their original, browser-only withdrawal path. Never
 // look up a receipt with a Google session or use it to seed the new totals.
-function LegacyReceipts({
+export function LegacyReceipts({
   scope,
   current,
   disabled,
@@ -519,10 +519,9 @@ function PrototypeCommunity(props: CommunityProps) {
 
 function CommunityDetails({
   manage,
-  expanded,
   ...props
-}: CommunityProps & { manage?: boolean; expanded?: boolean }) {
-  const [open, toggle] = useState(!!expanded)
+}: CommunityProps & { manage?: boolean }) {
+  const [open, toggle] = useState(false)
   // Only after sign-in do we know which votes are new.
   const count =
     import.meta.env.MODE === 'production-play' && !manage
@@ -561,28 +560,22 @@ export function ScalePublic({
   answers,
   period,
   manage,
-  expanded,
 }: {
   answers: ScaleRatings
   period: string
   manage?: boolean
-  expanded?: boolean
 }) {
-  return (
-    <CommunityDetails expanded={expanded} scope="scale" ratings={answers} period={period} manage={manage} />
-  )
+  return <CommunityDetails scope="scale" ratings={answers} period={period} manage={manage} />
 }
 
 export function TierCommunity({
   ratings,
   manage,
-  expanded,
 }: {
   ratings: Ratings
   manage?: boolean
-  expanded?: boolean
 }) {
-  return <CommunityDetails expanded={expanded} scope="tier" ratings={ratings} manage={manage} />
+  return <CommunityDetails scope="tier" ratings={ratings} manage={manage} />
 }
 
 export default function TierPublic({ ratings, ...drafts }: Drafts) {

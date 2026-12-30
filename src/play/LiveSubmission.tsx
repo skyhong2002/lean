@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   type ComponentType,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -80,7 +81,16 @@ function showReview(node: HTMLElement | null) {
 }
 
 export function LiveSubmission({ kind, ratings }: Props) {
-  const { session, failed, retry } = useLiveSession()
+  const auth = useLiveSession()
+  return <LiveReview auth={auth} kind={kind} ratings={ratings} />
+}
+
+export function LiveReview({
+  auth: { session, failed, retry },
+  kind,
+  ratings,
+  emptyAction,
+}: Props & { auth: ReturnType<typeof useLiveSession>; emptyAction?: ReactNode }) {
   const [started, setStarted] = useState(false)
   const loginHint = useId()
   const managing = !!useContext(SavedEditor)
@@ -97,7 +107,14 @@ export function LiveSubmission({ kind, ratings }: Props) {
       ) : !session ? (
         <p role="status">確認登入狀態中…</p>
       ) : user?.provider === 'google' ? (
-        <MyVotes key={user.id + kind} user={user} kind={kind} ratings={ratings} recheck={retry} />
+        <MyVotes
+          key={user.id + kind}
+          user={user}
+          kind={kind}
+          ratings={ratings}
+          recheck={retry}
+          emptyAction={emptyAction}
+        />
       ) : (
         <div className="live-login" ref={showReview}>
           {session.google ? (
@@ -110,7 +127,7 @@ export function LiveSubmission({ kind, ratings }: Props) {
               </p>
               <a
                 href="/auth/google"
-                className="pl-btn pl-main"
+                className={managing ? 'reader-action' : 'pl-btn pl-main'}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-describedby={loginHint}
@@ -267,7 +284,10 @@ function SavedPoster({
   )
 }
 
-function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck: () => void }) {
+function MyVotes({
+  kind, ratings, user, recheck, emptyAction,
+}: Props & { user: User; recheck: () => void; emptyAction?: ReactNode }) {
+  const managing = !!useContext(SavedEditor)
   const [mine, setMine] = useState<LiveMine>()
   const [failed, fail] = useState(false)
   const [pending, busy] = useState(false)
@@ -371,9 +391,11 @@ function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck
 
   return (
     <>
-      <div className="live-identity" ref={showReview}>
-        <b>{user.name}</b> · Google 帳號
-      </div>
+      {!managing && (
+        <div className="live-identity" ref={showReview}>
+          <b>{user.name}</b> · Google 帳號
+        </div>
+      )}
       <div className="live-notice" role="status" ref={status} tabIndex={-1}>
         {notice}
       </div>
@@ -427,6 +449,11 @@ function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck
             提交{subject} · {count} 家
           </button>
         </>
+      ) : !previous && managing ? (
+        <div className="reader-empty">
+          <strong>{kind === 'scale' ? '還沒有立場評分' : '還沒有媒體評價'}</strong>
+          {emptyAction}
+        </div>
       ) : !previous ? (
         <p className="pl-muted">評一家後就能自願提交。</p>
       ) : null}

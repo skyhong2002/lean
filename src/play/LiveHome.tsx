@@ -25,13 +25,13 @@ import { bundle, Logo, matchesMedia, media, recommended } from './Logo'
 import { outsideSheet } from './FriendResults'
 import { playInvite } from './roundInvite'
 import { readRound } from '../round'
-import { LiveAccount } from './LiveAccount'
-import { SavedEditor, useLiveSession, type SavedRatings } from './LiveSubmission'
+import { LiveAccount, LiveProfile } from './LiveAccount'
+import { LiveReview, SavedEditor, useLiveSession, type SavedRatings } from './LiveSubmission'
 import ScaleShare from './ScaleShare'
 import { TierPreview } from './TierList'
 import { tierTheme } from './tierPoster'
 import type { PosterFormat } from './scalePoster'
-import { ScalePublic, TierCommunity } from './TierPublic'
+import { LegacyReceipts } from './TierPublic'
 import { barMinimum, Comparisons, SummaryChart, useLiveChart } from './LiveCharts'
 import { ReferencePocket } from './ReferencePocket'
 import { useSheetBack } from './useSheetBack'
@@ -40,7 +40,7 @@ import { shortNames, surveyURL } from './outletRound'
 import type { Ratings } from './scale'
 import './LiveHome.css'
 
-type Drafts = { answers: Ratings; period: string; ratings: Record<string, number> }
+type Drafts = { answers: Ratings; ratings: Record<string, number> }
 type HomeProps = Drafts & {
   friends: (tier: boolean, ids?: string[]) => void
   initialTier: boolean
@@ -133,14 +133,64 @@ function AccountPoster({ kind, answers }: SavedRatings) {
   )
 }
 
-function Management({ answers, period, ratings, active }: Drafts & { active?: 'tier' | 'scale' }) {
+function ModeSwitch({
+  tier,
+  choose,
+  managing = false,
+}: { tier: boolean; choose: (tier: boolean) => void; managing?: boolean }) {
+  return (
+    <div
+      className={managing ? 'reader-tabs' : 'dh-options'}
+      role="group"
+      aria-label={managing ? '圖卡與提交的玩法' : '統計與玩法'}
+    >
+      <button aria-pressed={!tier} onClick={() => choose(false)}>
+        <i aria-hidden />
+        媒體立場
+      </button>
+      <button aria-pressed={tier} onClick={() => choose(true)}>
+        <Layers size={17} aria-hidden />
+        從夯到拉
+      </button>
+    </div>
+  )
+}
+
+function Management({
+  answers, ratings, initialTier = false, play, current,
+}: Drafts & { initialTier?: boolean; play?: (tier: boolean) => void; current?: (tier: boolean) => boolean }) {
+  const auth = useLiveSession()
+  const user = auth.session?.user
+  const [tier, choose] = useState(initialTier)
+  const scope = tier ? 'tier' : 'scale'
+  const signedIn = user?.provider === 'google'
   return (
     <div className="dh-manage">
-      <SavedEditor value={AccountPoster}>
-        <ScalePublic manage expanded={active === 'scale'} answers={answers} period={period} />
-        <TierCommunity manage expanded={active === 'tier'} ratings={ratings} />
-      </SavedEditor>
-      <LiveAccount />
+      {user && <LiveProfile user={user} />}
+      {signedIn && <ModeSwitch managing tier={tier} choose={choose} />}
+      {play && current?.(tier) && (
+        <button className="pl-btn dh-current" onClick={() => play(tier)}>
+          <Images size={18} aria-hidden /> 本輪圖卡 · {tier ? '從夯到拉' : '媒體立場'}
+          <ArrowRight size={17} aria-hidden />
+        </button>
+      )}
+      <div className="tp-community pl-detail" data-scope={scope}>
+        <SavedEditor value={AccountPoster}>
+          <LiveReview
+            auth={auth}
+            kind={tier ? 'tiers' : 'scale'}
+            ratings={tier ? ratings : answers}
+            emptyAction={play && (
+              <button className="reader-action" onClick={() => play(tier)}>
+                開始玩 <ArrowRight size={16} aria-hidden />
+              </button>
+            )}
+          />
+        </SavedEditor>
+        {(!signedIn || !tier) && <LegacyReceipts scope="scale" />}
+        {(!signedIn || tier) && <LegacyReceipts scope="tier" />}
+      </div>
+      <LiveAccount showHistory={!user} />
     </div>
   )
 }
@@ -153,8 +203,8 @@ export function MissingDeck() {
       <button className="pl-btn pl-main" onClick={() => location.reload()}>
         重新載入
       </button>
-      <h2>我的提交與撤回</h2>
-      <Management answers={{}} ratings={{}} period={observationPeriod()} />
+      <h2>我的圖卡與提交</h2>
+      <Management answers={{}} ratings={{}} />
     </main>
   )
 }
@@ -571,9 +621,12 @@ export function LiveHome({
   const { session } = useLiveSession()
   const chart = useLiveChart(tier ? 'tiers' : 'scale')
   const ids = roundIds ?? validInvite ?? recommended
-  const done = (id: string) => typeof (tier ? drafts.ratings : drafts.answers)[id] === 'number'
+  const rated = (mode: boolean, id: string) => typeof (mode ? drafts.ratings : drafts.answers)[id] === 'number'
+  const done = (id: string) => rated(tier, id)
   const count = ids.filter(done).length
-  const complete = roundIds && (tier === initialTier ? roundComplete : otherRoundComplete)
+  const finished = (mode: boolean) => !!roundIds && !!(mode === initialTier ? roundComplete : otherRoundComplete)
+  const hasRatings = (mode: boolean) => ids.some((id) => rated(mode, id))
+  const complete = finished(tier)
   const matches = directoryMedia.filter((item) => find(query, item))
   function toList() {
     open(undefined)
@@ -619,16 +672,7 @@ export function LiveHome({
       <main className="dh-wrap">
         <div className="dh-hero">
           <h1>大家眼中的媒體</h1>
-          <div className="dh-options" role="group" aria-label="統計與玩法">
-            <button aria-pressed={!tier} onClick={() => choose(false)}>
-              <i aria-hidden />
-              媒體立場
-            </button>
-            <button aria-pressed={tier} onClick={() => choose(true)}>
-              <Layers size={17} aria-hidden />
-              從夯到拉
-            </button>
-          </div>
+          <ModeSwitch tier={tier} choose={choose} />
         </div>
         <div className="dh-lead">
           <section className="dh-launch" aria-label="這一輪的媒體">
@@ -735,15 +779,19 @@ export function LiveHome({
           {panel === 'guide' && <Guide manage={manage} sources={sources} />}
           {panel === 'sources' && <Sources />}
           {panel === 'manage' && (
-            <>
-              {complete && count > 0 && (
-                <button className="pl-btn dh-current" onClick={() => start(tier)}>
-                  <Images size={18} aria-hidden /> 本輪圖卡 · {tier ? '從夯到拉' : '媒體立場'}{' '}
-                  <ArrowRight size={17} aria-hidden />
-                </button>
-              )}
-              <Management {...drafts} active={tier ? 'tier' : 'scale'} />
-            </>
+            <Management
+              {...drafts}
+              initialTier={tier}
+              current={(mode) => finished(mode) && hasRatings(mode)}
+              play={(mode) => {
+                if (finished(mode) && !hasRatings(mode)) start(mode, ids[0], ids)
+                else if (ids.length) start(mode, undefined, validInvite)
+                else {
+                  choose(mode)
+                  open('pick')
+                }
+              }}
+            />
           )}
         </Surface>
       )}

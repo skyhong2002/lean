@@ -1,9 +1,10 @@
 import { ALL_MEDIA } from './catalog'
 import { useContext, useEffect, useState, type FormEvent } from 'react'
-import { ArrowRight, History, LogOut, RefreshCw, Settings, Trash2 } from 'lucide-react'
+import { ArrowRight, History, LogOut, RefreshCw, Settings, Trash2, Undo2 } from 'lucide-react'
 import { api, type Saved, type User } from './api'
 import { Directory, DirectoryStatus } from './live'
 import { answerLabels, summary } from './model'
+import { ReaderProfile } from './ReaderProfile'
 import './account.css'
 
 type AccountProps = {
@@ -24,8 +25,21 @@ function errorMessage(error: unknown) {
 export function Account(props: AccountProps) {
   const { user, screen } = props
   if (!user) return <Login {...props} />
-  if (screen === 'history') return <HistoryPage key={user.id} {...props} />
+  if (screen === 'history') return <HistoryPage key={user.id} {...props} user={user} />
   return <SettingsPage key={user.id} {...props} user={user} />
+}
+
+export function ArchiveTabs({ withdraw = false }: { withdraw?: boolean }) {
+  return (
+    <nav className="reader-tabs" aria-label="舊版回答">
+      <a href="#/history" aria-current={!withdraw ? 'page' : undefined}>
+        <History size={16} aria-hidden />舊版作答紀錄
+      </a>
+      <a href="#/withdraw" aria-current={withdraw ? 'page' : undefined}>
+        <Undo2 size={16} aria-hidden />撤回舊版回答
+      </a>
+    </nav>
+  )
 }
 
 function NameField({ name = '' }: { name?: string }) {
@@ -70,6 +84,13 @@ function Login({ google, oauthError, onUser, onNavigate, onRestore, hasDraft }: 
         <p>{onRestore ? '登入後可以儲存作答紀錄，也可以不登入直接標註。' : '登入後可查看或刪除舊版作答紀錄。'}</p>
       </div>
     </div>
+    {!onRestore && <ArchiveTabs />}
+    {!onRestore && error && <p className="account-alert" role="alert">{error}</p>}
+    {!onRestore && google && (
+      <a className="reader-action" href="/auth/google" onClick={event => { if (busy) event.preventDefault() }}>
+        使用 Google 登入 <ArrowRight size={16} aria-hidden />
+      </a>
+    )}
     <div className="flow-panel account-panel">
       <div className="account-switch">
         {[false, true].map(mode => (
@@ -92,12 +113,12 @@ function Login({ google, oauthError, onUser, onNavigate, onRestore, hasDraft }: 
             autoComplete={register ? 'new-password' : 'current-password'} aria-describedby="password-hint" />
           <small id="password-hint">12 至 128 個字元。{register && '不收信箱，無法寄信找回密碼，請妥善保管。'}</small>
         </div>
-        {error && <p className="account-alert" role="alert">{error}</p>}
-        <button className="btn btn-primary" type="submit" disabled={busy}>
+        {onRestore && error && <p className="account-alert" role="alert">{error}</p>}
+        <button className={!onRestore && google && !register ? 'btn' : 'btn btn-primary'} type="submit" disabled={busy}>
           {busy ? '處理中…' : register ? '建立帳號' : '登入'} <ArrowRight size={17} />
         </button>
       </form>
-      {google && <div className="account-alternative">
+      {google && onRestore && <div className="account-alternative">
         <a className="btn" href="/auth/google" onClick={event => {
           if (busy || (hasDraft && !window.confirm('前往 Google 登入會離開此頁，未儲存的作答將遺失。確定繼續？'))) {
             event.preventDefault()
@@ -198,7 +219,7 @@ const savedTime = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short',
 })
 
-function HistoryPage({ onNavigate, onRestore, hasDraft }: AccountProps) {
+function HistoryPage({ user, onNavigate, onRestore, hasDraft }: AccountProps & { user: User }) {
   // The archive has no live directory. Include every historical outlet.
   const MEDIA = useContext(Directory)?.media ?? ALL_MEDIA
   const [rows, setRows] = useState<Saved[]>([])
@@ -251,21 +272,42 @@ function HistoryPage({ onNavigate, onRestore, hasDraft }: AccountProps) {
     }
   }
 
+  const empty = !onRestore && !busy && !error && !rows.length
+  const refreshButton = (
+    <button className="btn" disabled={busy} onClick={() => setRefresh(value => value + 1)}>
+      <RefreshCw size={16} aria-hidden />重新整理
+    </button>
+  )
+  const settings = (
+    <button className="btn" onClick={() => onNavigate('settings')}>
+      <Settings size={16} aria-hidden />帳號設定
+    </button>
+  )
   return <main className="flow account account-history">
-    <div className="flow-heading">
-      <div>
-        <h1>作答紀錄</h1>
-        <p>{onRestore ? '展開查看已儲存的選項，或載入一筆紀錄繼續標註。' : '展開紀錄查看已儲存的選項。刪除私人紀錄不會撤回群體統計回答。'}</p>
+    {onRestore ? (
+      <div className="flow-heading">
+        <div>
+          <h1>作答紀錄</h1>
+          <p>展開查看已儲存的選項，或載入一筆紀錄繼續標註。</p>
+        </div>
+        <div className="flow-actions">{refreshButton}{settings}</div>
       </div>
-      <div className="flow-actions">
-        <button className="btn" disabled={busy} onClick={() => setRefresh(value => value + 1)}>
-          <RefreshCw size={16} />重新整理
-        </button>
-        <button className="btn" onClick={() => onNavigate('settings')}><Settings size={16} />帳號設定</button>
-      </div>
+    ) : (
+      <>
+        <div className="flow-heading">
+          <h1>帳號與作答紀錄</h1>
+          {refreshButton}
+        </div>
+        <ReaderProfile user={user}>{settings}</ReaderProfile>
+        <ArchiveTabs />
+      </>
+    )}
+    <div className={empty ? 'reader-empty' : undefined}>
+      <p role="status">{notice}</p>
+      {empty && <a className="reader-action" href="/#/withdraw">查看圖卡 <ArrowRight size={16} aria-hidden /></a>}
     </div>
-    <p role="status">{notice}</p>
     {error && <p className="account-alert" role="alert">{error}</p>}
+    {!onRestore && !!rows.length && <p className="account-note">刪除私人紀錄不會撤回群體統計回答。</p>}
     {rows.length > 0 && !MEDIA.length && <DirectoryStatus/>}
     <ul className="account-records">
       {rows.map(row => {
