@@ -41,6 +41,7 @@ function createReports(row: Row) {
   let status: Status = 'loading'
   let expires = 0
   let pending: Promise<boolean> | undefined
+  let previewTimer: ReturnType<typeof setTimeout> | undefined
 
   function publish(next: Status) {
     status = next
@@ -48,6 +49,8 @@ function createReports(row: Row) {
   }
 
   function reload() {
+    clearTimeout(previewTimer)
+    previewTimer = undefined
     if (pending) return pending
     pending = request(row.id).then(
       (result) => {
@@ -74,6 +77,19 @@ function createReports(row: Row) {
   return {
     status: () => status,
     reload,
+    // Skip thumbnail requests for outlets the reader is just swiping past.
+    // Opening the sheet still subscribes immediately to the same request.
+    preview(listener: () => void) {
+      listeners.add(listener)
+      if (!pending && !previewTimer && Date.now() >= expires) previewTimer = setTimeout(reload, 600)
+      return () => {
+        listeners.delete(listener)
+        if (!listeners.size) {
+          clearTimeout(previewTimer)
+          previewTimer = undefined
+        }
+      }
+    },
     subscribe(listener: () => void) {
       listeners.add(listener)
       if (Date.now() >= expires) void reload()

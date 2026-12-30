@@ -1,8 +1,42 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { checkedLogo } from '../server/playLogos'
-import { markLayout, type ScaleEntry } from '../src/play/scalePoster'
+import { drawMark, markLayout, validMarkUrl, type ScaleEntry } from '../src/play/scalePoster'
 import { ALL_MEDIA } from '../src/catalog'
+
+it('accepts a versioned local wordmark but no remote URL or arbitrary query', () => {
+  expect(validMarkUrl('/marks/udn.png?v=f23268def4f7')).toBe(true)
+  expect(validMarkUrl('/media/udn.png')).toBe(true)
+  for (const url of [
+    'https://external.invalid/marks/udn.png',
+    '/marks/udn.png?v=f23268def4f7&name=reader',
+    '/marks/udn.png?v=old',
+    '/marks/../udn.png',
+  ]) expect(validMarkUrl(url)).toBe(false)
+})
+
+it('keeps the UDN smile in its original color and reverses only the name on dark bands', () => {
+  const image = { naturalWidth: 640, naturalHeight: 126 } as HTMLImageElement
+  for (const dark of [true, false]) {
+    const parts: { start: number; end: number; color: string }[] = []
+    const context = {
+      canvas: { width: 1200 },
+      shadowColor: '',
+      drawImage(_: HTMLImageElement, x: number, _y: number, width: number) {
+        parts.push({ start: x, end: x + width, color: context.shadowColor })
+      },
+    }
+    drawMark(context as unknown as CanvasRenderingContext2D, { image, wordmark: true }, 'udn', dark, 0, 0, 1)
+    expect(parts).toHaveLength(2)
+    const [symbol, name] = parts
+    // The join must stay in the transparent 18px gap.
+    expect(symbol.start).toBe(0)
+    expect(symbol.end).toBeGreaterThanOrEqual(126)
+    expect(symbol.end).toBeLessThanOrEqual(144)
+    expect(symbol.color).toBe('transparent')
+    expect(name).toEqual({ start: symbol.end, end: 640, color: dark ? '#ffffff' : 'transparent' })
+  }
+})
 
 it('allows wide marks only in the dedicated field and checks the asset digest', () => {
   const png = Buffer.from(

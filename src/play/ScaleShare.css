@@ -198,7 +198,7 @@
 .sp-pair td {
   width: 5.25em;
 }
-.sp-pair span {
+.sp-pair td span {
   display: inline-block;
   padding: 4px 0;
   border-radius: 7px;
@@ -331,13 +331,49 @@ dialog.sp-enlarged {
   padding-inline: 16px;
   margin: 0;
 }
+.sp-enlarged .pl-head bdi {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-enlarged .pl-head small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 500;
+}
 .sp-pan {
   flex: none;
   margin-block: auto;
-  max-height: calc(94dvh - 60px);
+  max-height: calc(94dvh - 60px - var(--traffic-height, 0px));
   outline-offset: -3px;
   overflow: auto;
   overscroll-behavior: contain;
+}
+.sp-enlarged:has(.sp-traffic-head) {
+  --traffic-height: 32px;
+}
+.sp-traffic-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: var(--traffic-height);
+  flex: none;
+  padding-inline: 5%;
+  margin-top: auto;
+  font-size: 14px;
+  font-weight: 650;
+}
+.sp-traffic-head span:nth-child(2) {
+  color: var(--dim);
+  font-size: 13px;
+}
+.sp-traffic-head span:last-child {
+  text-align: right;
+}
+.sp-traffic-head + .sp-pan {
+  margin-top: 0;
 }
 .sp-enlarged .pl-head .sp-scale {
   width: auto;
@@ -365,7 +401,7 @@ dialog.sp-enlarged {
   width: min(100% * var(--detail-scale), (94dvh - 60px) * var(--aspect) * var(--detail-scale));
 }
 .sp-pan[data-zoom='true'][data-tall='true'] canvas {
-  width: 100%;
+  width: min(100% * var(--detail-scale), 1200px);
 }
 .sp-mode {
   flex-wrap: wrap;
@@ -385,15 +421,23 @@ dialog.sp-enlarged {
   width: 18px;
   height: 18px;
 }
-.sp-sheet .pl-buttons button:has(.sp-private) {
+.sp-sheet .pl-buttons button {
+  min-height: 50px;
   padding-block: 2px;
   line-height: 1.3;
 }
-.sp-sheet .sp-private {
+.sp-sheet .pl-buttons .pl-main {
+  background: light-dark(#161c25, #f7f9ff);
+  color: light-dark(white, #161c25);
+}
+.sp-sheet .pl-buttons small {
   display: block;
-  color: var(--dim);
+  color: inherit;
   font-size: 12px;
   font-weight: 500;
+}
+.sp-sheet .pl-buttons button:not(.pl-main) small {
+  color: var(--dim);
 }
 .sp-suggestions {
   display: flex;
@@ -584,13 +628,13 @@ dialog:has(> .sp-sheet) > .pl-head {
 }
 .sp-sheet {
   --preview-height: calc(
-    94dvh - 298px - env(safe-area-inset-bottom) - var(--suggestion-height, 0px) - var(--author-height, 0px)
+    94dvh - 308px - env(safe-area-inset-bottom) - var(--suggestion-height, 0px) - var(--author-height, 0px)
   );
 }
 @media (min-width: 960px) and (min-height: 600px) {
   /* Keep the entire artwork visible alongside its controls on wide screens. */
   dialog:has(> .sp-sheet :is(.sp-preview:not([hidden]), .sp-empty)):not(:has(.sp-friends[open])) {
-    max-width: min(94vw, 944px);
+    max-width: min(94vw, 1040px);
     height: fit-content;
     padding-inline: 24px;
     padding-bottom: 24px;
@@ -692,13 +736,54 @@ dialog:has(> .sp-sheet) > .pl-head {
   }
 }
 @media (max-width: 959px) and (min-height: 530px) {
+  /* Keep both secondary actions and the public submission in reach under the preview. */
+  .sp-sheet:has(.sp-friends:not([open]) + .sp-settings:not([open])):not(:has(.sp-selection[open])) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+  }
+  .sp-sheet > * {
+    grid-column: 1 / -1;
+  }
+  dialog:has(> .sp-sheet[data-live]):not(:has(.pl-caption)) > .pl-head {
+    min-height: 52px;
+    padding-block: 4px;
+  }
+  .sp-sheet[data-live]:not(:has(.sp-settings[open], .sp-selection[open], .sp-friends[open])) {
+    --preview-height: max(
+      min(100vw, 350px),
+      94dvh - 256px - env(safe-area-inset-bottom) - var(--author-height, 0px) - var(--suggestion-height, 0px)
+    );
+  }
+  .sp-sheet:has(.sp-settings:not([open])) .sp-friends:not([open]),
+  .sp-sheet .sp-friends:not([open]) + .sp-settings:not([open]) {
+    grid-column: auto;
+    border-bottom: none;
+    margin-top: 8px;
+  }
+  .sp-sheet .sp-friends:not([open]) + .sp-settings:not([open]) {
+    border-top: none;
+  }
+  .sp-sheet:has(.sp-settings:not([open])) .sp-friends .sp-send-card,
+  .sp-sheet .sp-friends:not([open]) + .sp-settings:not([open]) summary small {
+    display: none;
+  }
+  .sp-sheet:has(.sp-settings:not([open])) .sp-friends:not([open]) > summary,
+  .sp-sheet .sp-friends:not([open]) + .sp-settings:not([open]) > summary {
+    justify-content: center;
+    padding-block: 8px;
+    gap: 6px;
+  }
+  .sp-sheet .sp-friends:not([open]) > summary::after {
+    margin-left: 0;
+  }
   .sp-sheet:has(.sp-settings[open]) .sp-controls:not(:has(.sp-selection[open])) {
     margin-block: 5px;
   }
   .sp-sheet:has(.sp-settings[open]):not(:has(.sp-selection[open])) .sp-frame {
     --settings-preview: clamp(
       148px,
-      94dvh - 566px - var(--author-height, 0px) - var(--suggestion-height, 0px),
+      94dvh - 572px - var(--author-height, 0px) - var(--suggestion-height, 0px),
       420px
     );
     display: grid;
@@ -726,12 +811,12 @@ dialog:has(> .sp-sheet) > .pl-head {
     display: flex;
     flex-direction: column;
   }
-  .sp-sheet .sp-frame,
-  .sp-sheet .sp-settings {
+  .sp-sheet:has(.sp-settings[open]) .sp-frame,
+  .sp-sheet .sp-settings[open] {
     order: 1;
   }
   .sp-sheet:has(.sp-settings[open]):not(:has(.sp-selection[open])) .sp-frame {
-    --settings-preview: max(80px, 94dvh - 421px - env(safe-area-inset-bottom));
+    --settings-preview: max(80px, 94dvh - 427px - env(safe-area-inset-bottom));
     margin-bottom: 6px;
   }
 }
@@ -911,13 +996,10 @@ dialog:has(> .sp-sheet) > .pl-head {
   display: none;
 }
 .sp-sheet .sp-friends:not([open]) {
-  background: var(--soft);
-  padding-inline: 12px;
-  border: none;
-  border-radius: 12px;
+  border-top: none;
 }
-.sp-sheet .sp-settings:not([open]) {
-  border: none;
+.sp-sheet .sp-settings[open] + .tp-community {
+  border-top: none;
 }
 @media (max-width: 389px) {
   .sp-sheet .pl-buttons:has(button:nth-child(3)) svg {
@@ -1435,4 +1517,62 @@ dialog:has(.sp-friends[open] .friend-score[data-invalid='false']) > .pl-head .fr
   .friend-send:has(.friend-switch):has(.friend-share) .friend-copy {
     font-size: 13px;
   }
+}
+
+/* The recap already owns a full-size poster. Its settings expand in place. */
+.round-export .round-custom {
+  display: block;
+  margin-block: 6px;
+  padding: 0;
+  height: auto;
+  overflow: visible;
+}
+.round-custom .sp-settings[open] {
+  height: auto;
+  margin-inline: 0;
+  padding-inline: 0;
+  overflow: visible;
+  background: none;
+}
+.round-custom .sp-settings > summary[hidden] {
+  display: none;
+}
+.round-custom .sp-selection summary {
+  max-width: calc(100% - 118px);
+  white-space: nowrap;
+}
+.round-custom .sp-selection .sp-select {
+  height: auto;
+  max-height: min(36dvh, 340px);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+.round-custom .sp-selection:has(.sp-pick-search) .sp-select {
+  max-height: min(36dvh, 310px);
+}
+.round-custom .sp-controls {
+  margin-block: 0 8px;
+}
+.round-custom input:not([type='checkbox']) {
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--ink);
+  border-radius: 9px;
+  padding-inline: 10px;
+  font-size: 16px;
+  min-height: 44px;
+  min-width: 0;
+}
+.round-custom .sp-mode .pl-themes button {
+  min-width: 70px;
+}
+.round-export .round-share[aria-expanded='true'] {
+  color: var(--brand);
+}
+.round-export .sp-status:not(:empty) {
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--brand);
 }

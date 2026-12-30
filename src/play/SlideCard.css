@@ -874,6 +874,7 @@ dialog:has(> input[type='search']) {
     --rail-space: 70px;
   }
   .slide-deck[data-pale='true'] .slide-card {
+    background: none;
     --mount: #252831;
   }
   .slide-card::before,
@@ -1189,10 +1190,6 @@ dialog:has(> input[type='search']) {
     background: var(--soft);
     border-radius: 10px;
   }
-  .slide-scale button:hover:not([data-active='true']) {
-    filter: brightness(0.95);
-    box-shadow: inset 0 0 0 2px #15365260;
-  }
   .pl-preview:hover {
     filter: brightness(0.96);
   }
@@ -1316,7 +1313,7 @@ dialog:has(> input[type='search']) {
 /* Keep the report strip outside the gesture handlers. The same grid
    holds the action in place for outlets with no article photos. */
 @media (orientation: portrait) and (min-height: 625px) and (max-width: 959px) {
-  .play[data-mode='0'] .slide-play {
+  .play:not([data-live])[data-mode='0'] .slide-play {
     --strip: clamp(54px, min(11.5svh - 12px, 27cqi), 100px);
     --strip-gap: clamp(9px, 3.2cqi, 13px);
     --strip-base: 93px;
@@ -1493,4 +1490,90 @@ dialog:has(> input[type='search']) {
 }
 .slide-card > .pl-initial {
   display: none;
+}
+
+.play[data-live] .slide-deck[data-pale='false'] .slide-card {
+  --mount: light-dark(white, #d5dce4);
+}
+.play[data-live] .slide-actions button {
+  background: var(--control);
+  color: var(--ink);
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  border: none;
+}
+.play[data-live] .slide-actions button[aria-pressed='true'],
+.play[data-live] .slide-actions button:hover {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.play[data-live] .slide-actions > button {
+  min-height: 44px;
+  align-self: stretch;
+}
+.play[data-live] .slide-actions:not(:has(.slide-news:last-child)) {
+  grid-template-columns: 1.1fr 1.35fr .9fr;
+}
+.play[data-live] .slide-news .rp-mark {
+  min-width: 0;
+  flex-shrink: 1;
+  justify-content: center;
+}
+.play[data-live] .slide-news .rp-mark img {
+  min-width: 0;
+}
+@media (max-width: 374px) {
+  .play[data-live] .slide-actions > button {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .play[data-live] .slide-actions .pl-progress svg {
+    display: none;
+  }
+}
+@media(max-width: 360px) {
+  .play[data-live][data-mode='0'] .slide-play .slide-scale button b {
+    font-size: 12px;
+    letter-spacing: -.04em;
+  }
+  .play[data-live] .slide-scale button {margin-inline:1px;}
+}
+
+@media (orientation: portrait) and (min-width: 365px) and (min-height: 730px) and (max-width: 959px) {
+  .play[data-live] .slide-play h1 {
+    font-size: min(11cqi, 50px);
+    margin: 1svh 0 2svh;
+    letter-spacing: -.05em;
+    line-height: 1.18;
+  }
+  .play[data-live] .slide-play h1 span {
+    display: block;
+    font-size: clamp(17px, 5cqi, 22px);
+    font-weight: 650;
+    line-height: 1.65;
+    color: var(--dim);
+    letter-spacing: .02em;
+  }
+}
+
+.play[data-live] .slide-deck::before,
+.play[data-live] .slide-deck::after,
+.play[data-live] .slide-thumb::before,
+.play[data-live] .slide-thumb::after {
+  display: none;
+}
+.slide-thumb:has(.slide-drag) {
+  border-radius: 99px;
+  width: 54px;
+  height: 36px;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--paper), 0 3px 9px #13213333;
+}
+.slide-thumb .slide-drag {
+  color: var(--paper);
+}
+.play[data-live] .slide-deck[data-pale=false] .slide-card::after {
+  background:
+    radial-gradient(ellipse at left, #2666e60d, transparent 60%),
+    radial-gradient(ellipse at right, #019b6e0d, transparent 60%),
+    var(--mount);
 }

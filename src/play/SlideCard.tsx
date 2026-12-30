@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { Check, Newspaper, Pointer, SkipForward, X } from 'lucide-react'
+import { Check, MoveHorizontal, Newspaper, Pointer, SkipForward, X } from 'lucide-react'
 import { ReportMark } from './Reference'
 import { bundle, Logo } from './Logo'
 import { paleMarks } from './scalePoster'
@@ -82,7 +82,7 @@ export default function SlideCard(props: ScaleProps) {
         showKeys={!!firstKeyAnswer && props.current.id !== firstKeyAnswer}
         {...props}
         reportMark={
-          props.side !== undefined ? (
+          props.side || (props.side !== undefined && import.meta.env.MODE !== 'production-play') ? (
             <Newspaper size={16} aria-hidden />
           ) : (
             <ReportMark item={props.current} period={props.period} />
@@ -540,7 +540,11 @@ function Card({
             )}
             <span className="slide-thumb">
               {cancel && <X size={22} strokeWidth={2.5} />}
-              <Logo media={current} size={32} />
+              {import.meta.env.MODE === 'production-play' && selected === undefined && !cancel && !moving ? (
+                <MoveHorizontal className="slide-drag" size={26} />
+              ) : (
+                <Logo media={current} size={32} />
+              )}
             </span>
           </span>
         </div>
@@ -587,7 +591,7 @@ function Card({
             }}
           >
             <span>
-              {index === 2 && selected !== 2 && (
+              {index === 2 && selected !== 2 && (import.meta.env.MODE !== 'production-play' || !!hint) && (
                 <Pointer className="slide-tap" strokeWidth={2.3} aria-hidden />
               )}
               {selected === index && !(keyboardPreview && moving) && (

@@ -28,6 +28,17 @@ try {
       reducedMotion: 'reduce',
     })
     page.setDefaultTimeout(6000)
+    await page.addInitScript(() => {
+      let text = ''
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (value: string) => {
+            text = value
+          },
+          readText: async () => text,
+        },
+      })
+    })
     let provider: 'google' | 'password' | null = null
     let failed = false
     let active = true
@@ -37,6 +48,18 @@ try {
     let revision = 0
     const changes: string[] = []
     let offline = false
+    let ranked = [
+      'yahoo',
+      'cna',
+      'pts',
+      'mirror',
+      'udn',
+      'setn',
+      'ltn',
+      'mnews',
+      'worldjournal',
+      'epochtimes',
+    ]
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.context().addCookies([{ name: 'logged-in', value: 'check-public-reads', url: origin }])
@@ -58,9 +81,14 @@ try {
         return route.fulfill(
           offline
             ? { status: 503 }
-            : { json: { rows, ranked: [], channels: {}, month: '', fetchedAt: new Date().toISOString() } },
+            : { json: { rows, ranked, channels: {}, month: '202611', fetchedAt: new Date().toISOString() } },
         )
       if (pathname === '/api/play/reports') return route.fulfill({ json: {} })
+      if (pathname === '/api/live/tiers/mine' && provider === 'google') {
+        assert.equal(headers['x-lean-user'], 'google')
+        const saved = Object.fromEntries(rows.slice(0, 20).map(({ id }, i) => [id, i % 5]))
+        return route.fulfill({ json: { active, answers: saved, revision: 1 } })
+      }
       if (pathname === '/api/me')
         return route.fulfill({
           json: {
@@ -142,6 +170,28 @@ try {
       page.evaluate(() => {
         window.dispatchEvent(new Event('focus'))
       })
+    async function checkNarrowSignature() {
+      if (!mobile) return
+      const thumbnailMatches = () =>
+        q('.round-poster').evaluate((node) => {
+          const source = node.querySelector('canvas')!
+          const thumbnail = node.querySelector('img')!
+          const sample = document.createElement('canvas')
+          sample.width = Math.round(source.clientWidth * devicePixelRatio)
+          sample.height = Math.round((sample.width * source.height) / source.width)
+          const context = sample.getContext('2d')!
+          context.imageSmoothingQuality = 'high'
+          context.drawImage(source, 0, 0, sample.width, sample.height)
+          return !thumbnail.hidden && thumbnail.src === sample.toDataURL()
+        })
+      await expect.poll(thumbnailMatches).toBe(true)
+      await page.setViewportSize({ width, height: 312 })
+      await expect(q('.poster-heading')).toBeInViewport({ ratio: 1 })
+      await expect(q('.round-export input:focus')).toBeInViewport({ ratio: 1 })
+      await expect(q('.round-export input:focus + small')).toBeInViewport({ ratio: 1 })
+      await page.setViewportSize({ width, height: 568 })
+      await expect.poll(thumbnailMatches).toBe(true)
+    }
     const change = () =>
       page.evaluate(() => {
         window.dispatchEvent(new Event('lean-live-change'))
@@ -149,29 +199,58 @@ try {
     const escape = () => page.keyboard.press('Escape')
     const compare = async () => {
       if (mobile) await page.getByRole('button', { name: '開啟導覽選單' }).click()
-      await page.getByRole('button', { name: '朋友對照' }).click()
+      await page.getByRole('button', { name: '和朋友比' }).click()
     }
     await expect(q('.dh-message')).toContainText('還沒有評分')
     await expect(q('.dh-column')).toHaveCount(5)
     await expect(q('.dh-bar')).toHaveCount(0)
     await expect(q('.dh-total strong')).toHaveText('0')
-    await expect(q('.dh-play')).toContainText('5 家')
+    await expect(q('.dh-play')).toContainText('8 家')
     await expect(q('.dh-play')).toBeInViewport({ ratio: 1 })
     await expect(q('.dh-footer')).toBeVisible()
+    await expect(q('.dh-mine')).toBeInViewport()
+    await q('.dh-mine').click()
+    await expect(q('.live-login')).toContainText('已提交的評分製圖或撤回')
+    await escape()
     await q('.dh-method').click()
     await expect(q('.dh-guide')).toContainText('人少時')
     await expect(q('.dh-header .wordmark')).toBeVisible()
     await escape()
+    await expect(q('.dh-header a[href="/auth/google"]')).toHaveCount(0)
+    await q('.dh-pick').click()
+    await expect(q('.dh-picklist button')).toHaveCount(8)
+    await expect(q('.dh-picklist [aria-pressed=true]')).toHaveCount(8)
+    await expect(q('.dh-picklist')).not.toContainText('Yahoo')
+    await q('.dh-filters').getByRole('button', { name: '全部' }).click()
+    await expect(q('.dh-picker .pl-main')).toBeEnabled()
+    await page.getByRole('button', { name: '全選 ' + rows.length + ' 家' }).click()
+    await expect(q('.dh-picklist [aria-pressed=true]')).toHaveCount(rows.length)
+    await page.getByRole('button', { name: '恢復預設' }).click()
+    await expect(q('.dh-picklist button')).toHaveCount(8)
+    await page.getByRole('button', { name: '清空', exact: true }).click()
+    await expect(q('.dh-picker .pl-main')).toBeDisabled()
+    await q('.dh-filters').getByRole('button', { name: '全部' }).click()
+    await page.getByRole('button', { name: '全選 ' + rows.length + ' 家' }).click()
+    await expect(q('.dh-picklist [aria-pressed=true]')).toHaveCount(rows.length)
+    await expect(q('.dh-picker .pl-main')).toContainText('玩這 ' + rows.length + ' 家')
+    await q('.dh-picker input').fill('udn.com')
+    await expect(q('.dh-picklist button').first()).toHaveAccessibleName(/聯合/)
+    await q('.dh-picker input').fill('')
+    await escape()
     await q('.dh-play').click()
+    await expect(q('.pl-rail,.pl-preview')).toHaveCount(0)
+    await expect(q('.round-queue .pl-pick,.round-strip button')).toHaveCount(8)
     await expect(q('.slide-card strong')).toHaveText(rows[0].name)
     await expect(q('.slide-card strong')).not.toHaveClass('pl-sr')
+    await expect(q('.slide-drag')).toBeVisible()
+    await expect(q('.slide-scale [aria-checked=true]')).toHaveCount(0)
     await q('.slide-scale button').first().click()
     await expect(q('.slide-card strong')).toHaveText(rows[1].name)
     await q('.dh-back').click()
-    await expect(q('.dh-play')).toContainText('已評 1 / 5')
+    await expect(q('.dh-play')).toContainText('已評 1/8')
     await expect(q('.dh-total strong')).toHaveText('0')
     await q('.dh-mine').click()
-    await q('[data-scope=scale] > summary').click()
+    await expect(q('[data-scope=scale]')).toHaveAttribute('open', '')
     await expect(q('.live-submission a[href="/auth/google"]')).toBeVisible()
     provider = 'password'
     await focus()
@@ -187,13 +266,68 @@ try {
     await q('.live-submit').click()
     await expect(q('.live-notice')).toContainText('已提交 1 家')
     await expect(q('.dh-total strong')).toHaveText('1')
-    await expect(q('.dh-bar')).toHaveCount(1)
+    await expect(q('.dh-bar')).toHaveCount(0)
+    await expect(q('.dh-track b')).toHaveText(['1', '0', '0', '0', '0'])
+    await expect(q('.dh-total')).toContainText('單一媒體')
+    await expect(q('.dh-single')).toHaveText('僅 1 筆')
+    await expect(q('.dh-choice')).toHaveText('明顯偏藍')
+    await expect(q('.dh-split')).toHaveCount(0)
     await page.evaluate(() => {
-      window.dispatchEvent(new CustomEvent('lean-live-change', { detail: { kind: 'scale', source: 'poster' } }))
+      window.dispatchEvent(
+        new CustomEvent('lean-live-change', { detail: { kind: 'scale', source: 'poster' } }),
+      )
     })
     await expect(q('.live-notice')).toBeEmpty()
     await q('.live-sent summary').click()
     await expect(q('.live-sent li')).toHaveCount(1)
+    await q('.live-sent summary').click()
+    await expect(q('.live-saved .round-poster canvas')).toHaveAccessibleName(/^匿名。.*我眼中的媒體/)
+    if (mobile) {
+      const buttons = q('.live-saved .pl-buttons button')
+      await expect(buttons.first()).toBeEnabled()
+      for (const button of await buttons.all()) {
+        await expect(button).toBeInViewport({ ratio: 1 })
+      }
+    }
+    await q('.live-saved .round-share').click()
+    await q('.live-saved .sp-identity button').last().click()
+    await q('.live-saved .sp-author input').fill('回訪者')
+    await expect(q('.live-saved .round-poster canvas')).toHaveAccessibleName(/^回訪者/)
+    await checkNarrowSignature()
+    await expect(
+      q(mobile ? '.live-saved .poster-heading' : '.live-saved .round-poster canvas'),
+    ).toBeInViewport({ ratio: 0.98 })
+    await q('.live-saved .pl-buttons button').last().click()
+    assert.equal(
+      await page.evaluate(() => navigator.clipboard.readText()),
+      'https://lean.comeout.tw/#/play/scale/' + rows[0].id,
+    )
+    if (mobile) {
+      await q('.live-saved .poster-zoom').tap()
+      await expect(q('.sp-enlarged[open] canvas')).toBeVisible()
+      await expect(q('.sp-pan')).toHaveAttribute('data-zoom', 'true')
+      await expect(q('.sp-traffic-head span')).toHaveText(['網站流量', '占比估算', 'YT 觀看量'])
+      await expect(q('.sp-traffic-head')).toBeInViewport({ ratio: 1 })
+      // Both percentages belong to the middle 896 design pixels.
+      assert.ok(await q('.sp-pan').evaluate((area) => {
+        const view = area.getBoundingClientRect()
+        const image = area.querySelector('canvas')!.getBoundingClientRect()
+        return image.width > view.width * 1.25 &&
+          image.left + (image.width * 152) / 1200 >= view.left - 1 &&
+          image.left + (image.width * 1048) / 1200 <= view.right + 1
+      }))
+      await q('.sp-scale').tap()
+      await expect(q('.sp-pan')).toHaveAttribute('data-zoom', 'false')
+      await expect(q('.sp-traffic-head')).toHaveCount(0)
+      await escape()
+    }
+    await q('.live-saved .round-share').click()
+    const saved = page.waitForEvent('download')
+    await q('.live-saved .pl-buttons button').first().click()
+    const savedFile = await saved
+    assert.equal((await readFile(await savedFile.path())).readUInt32BE(0), 0x89504e47)
+    await savedFile.delete()
+    assert.deepEqual(changes, ['POST'])
     provider = null
     await page.evaluate(() => {
       const port = new BroadcastChannel('lean-session')
@@ -202,6 +336,7 @@ try {
     })
     await expect(q('.live-submission a[href="/auth/google"]')).toBeVisible()
     await expect(q('.live-sent')).toHaveCount(0)
+    await expect(q('.live-saved .round-poster canvas')).toHaveCount(0)
     await escape()
     const initial = q('.dh-splits summary .pl-initial').first()
     await expect(initial).toBeVisible()
@@ -210,8 +345,10 @@ try {
     await expect(q('.dh-splits dd')).toHaveText(['1 筆', '0 筆', '0 筆', '0 筆', '0 筆'])
     active = false
     provider = 'google'
+    await focus()
+    await expect(q('.dh-header .dh-identity')).toHaveCount(1)
     await q('.dh-mine').click()
-    await q('[data-scope=scale] > summary').click()
+    await expect(q('[data-scope=scale]')).toHaveAttribute('open', '')
     await expect(q('.live-submission')).toContainText('暫停收件')
     page.on('dialog', (d) => d.accept())
     await q('.live-withdraw').click()
@@ -229,6 +366,9 @@ try {
     assert.equal(await overflow(), false)
     await page.getByRole('button', { name: '從夯到拉', exact: true }).click()
     await expect(q('.dh-total strong')).toHaveText('2')
+    await expect(q('.dh-bar,.dh-split')).toHaveCount(0)
+    await expect(q('.dh-single')).toHaveText('僅 2 筆')
+    await expect(q('.dh-choice')).toHaveCount(0)
     await q('.dh-splits summary').click()
     await expect(q('.dh-splits dd')).toHaveText(['1 筆', '0 筆', '0 筆', '0 筆', '1 筆'])
     await q('.dh-rate').click()
@@ -266,8 +406,14 @@ try {
       await expect(q('.tl-members button')).toHaveCount(1)
       await expect(q('.tl-instruction')).toContainText('連點只算一次')
     } else {
+      const upcoming = q('.tl-upcoming button').first()
+      const nextName = (await upcoming.getAttribute('aria-label'))!.slice(2)
+      await upcoming.tap()
+      await expect(q('.tl-current')).toHaveAccessibleName(new RegExp(nextName))
+      await expect(q('.tl-members button')).toHaveCount(0)
       await q('[data-level="1"] .tl-target').click()
       await expect(q('.tl-members button')).toHaveCount(1)
+      await expect(q('.tl-members button')).toHaveAccessibleName(new RegExp(nextName))
     }
     tierVotes = false
     await page.goBack()
@@ -279,9 +425,8 @@ try {
     await expect(q('.tl-current')).toBeVisible()
     await expect(q('dialog[open]')).toHaveCount(0)
     await q('.tl-return .pl-link').first().click()
-    await expect(q('.dh-play')).toContainText('已評 1 / 2')
-    while (await q('.dh-directory .dh-more').count()) await q('.dh-directory .dh-more').click()
-    await expect(q('.dh-grid button')).toHaveCount(rows.length)
+    await expect(q('.dh-play')).toContainText('已評 1/2')
+    await expect(q('.dh-grid button')).toHaveCount(8)
     assert.equal(await overflow(), false)
     await page.getByRole('button', { name: '媒體立場', exact: true }).click()
     await q('.dh-directory input').fill('公視')
@@ -289,10 +434,30 @@ try {
     await expect(q('.slide-card strong')).toContainText('公視')
     await q('.slide-scale button').last().click()
     await expect(q('.round-end .round-list button')).toHaveCount(1)
+    await expect(q('.round-poster canvas')).toBeVisible()
+    await expect(q('.round-export .pl-buttons')).toBeVisible()
+    await expect(q('.round-tools [data-join] summary')).toContainText('加入統計')
+    await q('.dh-back').click()
+    await q('.dh-mine').click()
+    await q('.dh-current').click()
+    await expect(q('.round-poster canvas')).toBeVisible()
     await q('.round-next').click()
     await expect(q('.slide-card')).toBeVisible()
     await q('.dh-back').click()
-    await expect(q('.dh-play')).toContainText('5 家')
+    await expect(q('.dh-play')).toContainText('6 家')
+    await page.goto(origin + '/?invite#/play/tier/udn,cna')
+    await expect(q('.dh-options button').last()).toHaveAttribute('aria-pressed', 'true')
+    await expect(q('.dh-play')).toContainText('2 家')
+    await q('.dh-play').click()
+    await expect(q('.tl-current')).toBeVisible()
+    await q('.tl-return .pl-link').last().click()
+    await expect(q('.slide-card strong')).toContainText('聯合')
+    await page.goto(origin + '/?scale#/play/scale/cna,udn')
+    await q('.dh-play').click()
+    await expect(q('.slide-card strong')).toContainText('中央')
+    await expect(q('.slide-scale [aria-checked=true]')).toHaveCount(0)
+    await page.goto(origin + '/?bad#/play/scale/cna,cna')
+    await expect(q('.dh-launch')).toContainText('失效')
     await page.goto(origin + '/play/')
     await expect(q('.slide-card')).toBeVisible()
     await page.goto(origin + '/#/contribute/udn,cna')
@@ -321,13 +486,269 @@ try {
     await expect(q('.dh-ai strong')).toHaveText('全文 多方並陳')
     await q('.dh-ai article button').click()
     await expect(q('.slide-card strong')).toContainText('聯合')
+    // A new invitation can arrive within the current tab, without a reload.
+    // Only the invited outlets are shared. Previous answers stay in the draft.
+    await page.goto(origin + '/?scoped#/play/scale/udn')
+    const rateSet = async (tier: boolean) => {
+      if (tier) await q('[data-level="1"] .tl-target').click()
+      else await q('.slide-scale button').first().click()
+      await expect(q('.round-poster canvas')).toBeVisible()
+    }
+    const checkInvite = async (kind: string, ids: string[]) => {
+      await q('.round-export .pl-buttons button').last().click()
+      const link = await page.evaluate(() => navigator.clipboard.readText())
+      const canonical = rows
+        .filter((m) => ids.includes(m.id))
+        .map((m) => m.id)
+        .join(',')
+      assert.equal(link, 'https://lean.comeout.tw/#/play/' + kind + '/' + canonical)
+    }
+    for (const kind of ['scale', 'tier']) {
+      const tier = kind === 'tier'
+      if (tier)
+        await page.evaluate(() => {
+          location.hash = '#/play/tier/udn'
+        })
+      await expect(q('.dh-options button').nth(Number(tier))).toHaveAttribute('aria-pressed', 'true')
+      await q('.dh-play').click()
+      await rateSet(tier)
+      await checkInvite(kind, ['udn'])
+      await page.evaluate((k) => {
+        location.hash = '#/play/' + k + '/cna'
+      }, kind)
+      await expect(q('.dh-deck button')).toHaveCount(1)
+      await expect(q('.dh-deck button')).toHaveAccessibleName(/中央/)
+      await q('.dh-play').click()
+      await rateSet(tier)
+      await checkInvite(kind, ['cna'])
+      await q('.round-export .pl-themes button').last().click()
+      await expect(q('.round-poster canvas')).toBeVisible()
+      await expect(q('.round-export .pl-buttons button').last()).toContainText('複製同題連結')
+      await checkInvite(kind, ['udn', 'cna'])
+      await expect(q('.round-title')).toContainText('已評 2 家')
+      await q('.round-edits > summary').click()
+      const earlier = tier
+        ? q('.tl-members button[data-outlet=udn]')
+        : q('.round-list button').filter({ hasText: '聯合' })
+      await earlier.click()
+      await expect(q(tier ? '.tl-current' : '.slide-card strong')).toContainText('聯合')
+      await (tier ? q('[data-level="3"] .tl-target') : q('.slide-scale button').nth(3)).click()
+      await expect(q('.round-poster canvas')).toBeVisible()
+      await expect(q('.round-title')).toContainText('已評 2 家')
+      await q('.round-export .pl-themes button').first().click()
+      await expect(q('.round-title')).toContainText('已評 1 家')
+      await checkInvite(kind, ['cna'])
+      await q('.round-export .pl-themes button').last().click()
+      await checkInvite(kind, ['udn', 'cna'])
+      if (!tier) {
+        await q('.round-share').click()
+        await expect(q('dialog[open]')).toHaveCount(0)
+        await q('.sp-selection summary').click()
+        await q('.sp-selection .pl-pick').filter({ hasText: '聯合' }).click()
+        await q('.sp-done').click()
+        await expect(q('.round-poster canvas')).toBeVisible()
+        await checkInvite(kind, ['cna'])
+        await q('.sp-identity button').last().click()
+        await q('.sp-author input').fill('署名測試')
+        await expect(q('.round-poster canvas')).toHaveAccessibleName(/署名測試/)
+        await checkNarrowSignature()
+        await q('.round-share').click()
+        await checkInvite(kind, ['cna'])
+      } else {
+        const canvas = q('.round-poster canvas')
+        const background = () =>
+          canvas.evaluate(
+            (el: HTMLCanvasElement) => el.getContext('2d')!.getImageData(0, 0, 1, 1).data[0] < 128,
+          )
+        await expect(canvas).toHaveAccessibleName(/^匿名/)
+        await expect.poll(background).toBe(mobile)
+        await q('.tl-custom summary').click()
+        await q('.tl-custom [aria-label="圖卡背景"] [aria-pressed=false]').click()
+        await expect.poll(background).toBe(!mobile)
+        await q('.tl-custom').getByRole('button', { name: '署名' }).click()
+        await q('.tl-custom input').fill('署名測試')
+        await expect(canvas).toHaveAccessibleName(/^署名測試/)
+        await checkNarrowSignature()
+        await checkInvite(kind, ['udn', 'cna'])
+        await q('.tl-custom').getByRole('button', { name: '匿名' }).click()
+        await expect(canvas).toHaveAccessibleName(/^匿名/)
+        await q('.tl-custom summary').click()
+      }
+      const download = page.waitForEvent('download')
+      await q('.round-export .pl-buttons button').first().click()
+      const file = await download
+      const png = await readFile(await file.path())
+      assert.equal(png.readUInt32BE(0), 0x89504e47)
+      assert.ok(png.readUInt32BE(16) >= 1000)
+      await file.delete()
+      await q('.round-edits > summary').click()
+      await expect(q('.round-edits[open]')).toBeVisible()
+      await q(tier ? '.tl-members button' : '.round-list button')
+        .first()
+        .click()
+      await expect(q(tier ? '.tl-current' : '.slide-card')).toBeVisible()
+    }
+    // Previewing an unfinished round and editing a finished one must use
+    // the same poster selection, even with answers left from earlier rounds.
+    await page.goto(origin + '/?preview#/play/scale/udn')
+    await q('.dh-play').click()
+    await rateSet(false)
+    await page.evaluate(() => {
+      location.hash = '#/play/scale/cna,pts'
+    })
+    await expect(q('.dh-deck button')).toHaveCount(2)
+    await q('.dh-play').click()
+    await q('.slide-scale').focus()
+    await page.keyboard.press('1')
+    await page.keyboard.press('Enter')
+    await expect(q('.slide-card strong')).toContainText('公視')
+    await q('.round-tray [aria-label="預覽圖卡"]').click()
+    await expect(q('.sp-preview canvas')).toHaveAccessibleName(/中央/)
+    await expect(q('.sp-preview canvas')).not.toHaveAccessibleName(/聯合/)
+    await q('.sp-sheet .pl-buttons button').last().click()
+    assert.equal(
+      await page.evaluate(() => navigator.clipboard.readText()),
+      'https://lean.comeout.tw/#/play/scale/cna',
+    )
+    await q('.sp-friends summary').click()
+    await expect(q('.friend-copy')).toContainText('複製立場卡 · 1 家')
+    await escape()
+    await expect(q('dialog[open]')).toHaveCount(0)
+    await q('.slide-skip').click()
+    const cumulative = q('.round-scope button').last()
+    const editCna = async () => {
+      await cumulative.click()
+      await expect(q('.round-title')).toContainText('累計立場')
+      await q('.round-edits summary').click()
+      await q('.round-edits .pl-pick').filter({ hasText: '中央' }).click()
+      await expect(q('.slide-card strong')).toContainText('中央')
+    }
+    await editCna()
+    await q('.pl-dock .pl-main').click()
+    await q('.sp-selection summary').click()
+    await q('.sp-selection .pl-pick').filter({ hasText: '聯合' }).click()
+    await q('.sp-done').click()
+    await escape()
+    await q('.pl-dock .pl-back').click()
+    await expect(q('.round-poster canvas')).toBeVisible()
+    await expect(q('.round-poster canvas')).not.toHaveAccessibleName(/聯合/)
+    await checkInvite('scale', ['cna'])
+    await editCna()
+    await q('.slide-actions').getByRole('button', { name: /^(改為略過|略過並移出圖卡)$/ }).click()
+    await expect(q('.round-title')).toContainText('已評 0 家，略過 2 家')
+    await expect(q('.round-edits[open] .pl-pick')).toHaveCount(2)
+    await q('.round-edits button[aria-label^="撤銷"]').click()
+    await expect(q('.slide-card strong')).toContainText('中央')
+    // A long round can be reviewed in full without opting into statistics.
+    provider = 'google'
+    ranked.push('storm', 'tvbs')
+    await page.goto(origin + '/?complete#play')
+    for (let i = 0; i < 10; i++) {
+      await q('.slide-scale').focus()
+      await page.keyboard.press('2')
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(280)
+    }
+    await q('.round-tools [data-join] > summary').click()
+    await expect(q('.tp-check li')).toHaveCount(5)
+    await q('.live-more').click()
+    await expect(q('.tp-check li')).toHaveCount(10)
+    await expect(q('.live-submit')).toBeDisabled()
+    await q('.live-more').click()
+    await expect(q('.tp-check li')).toHaveCount(5)
+    await q('.dh-back').click()
+    await expect(q('.dh-play')).toContainText('10/10')
+    assert.ok(await q('.dh-play').evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight <= 54))
+    await expect(q('.dh-grid .dh-done')).toHaveCount(10)
+    if (mobile) {
+      // The sticky preview must not cover the identity switch while typing.
+      await page.setViewportSize({ width: 360, height: 640 })
+      await page.goto(origin + '/?saved')
+      await q('.dh-mine').click()
+      await q('[data-scope=tier] > summary').click()
+      await q('.live-saved .tl-custom summary').click()
+      const identity = q('.live-saved [aria-label="圖卡署名"] button')
+      await identity.last().click()
+      await q('.live-saved input[aria-label="暱稱"]').fill('回訪者')
+      await expect(q('.live-saved .round-poster canvas')).toHaveAccessibleName(/^回訪者/)
+      await expect.poll(() => identity.first().evaluate((button) => {
+        const { left, top, width, height } = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+      })).toBe(true)
+      await q('.live-saved .poster-zoom').tap()
+      await expect(q('.sp-enlarged bdi')).toHaveText('回訪者')
+      await expect(q('.sp-pan')).toHaveAttribute('data-zoom', 'false')
+      await expect(q('.sp-pan canvas')).toBeInViewport({ ratio: 0.99 })
+      await q('.sp-scale').tap()
+      await expect(q('.sp-pan')).toHaveAttribute('data-zoom', 'true')
+      await escape()
+      await identity.first().click()
+      await expect(q('.live-saved .round-poster canvas')).toHaveAccessibleName(/^匿名/)
+      // Hold PNG encoding across a public refresh. Only an actual change to
+      // the saved card or its signature should discard a pending share.
+      answers = { udn: 1 }
+      await page.goto(origin + '/?share')
+      await page.evaluate(() => {
+        const state = document.body.dataset
+        Object.defineProperties(navigator, {
+          canShare: { value: () => true },
+          share: { value: async (data: ShareData) => {
+            state.shared = data.files?.[0].type
+          } },
+        })
+        const encode = HTMLCanvasElement.prototype.toBlob
+        HTMLCanvasElement.prototype.toBlob = function (callback, ...options) {
+          encode.call(this, (blob) => {
+            window.addEventListener('finish-encoding', () => callback(blob), { once: true })
+            state.encoding = 'pending'
+          }, ...options)
+        }
+      })
+      await q('.dh-mine').click()
+      const share = q('.live-saved').getByRole('button', { name: '分享圖片' })
+      await share.tap()
+      await expect(q('body')).toHaveAttribute('data-encoding', 'pending')
+      answers = { ...answers, setn: 2 }
+      await change()
+      await expect(q('.dh-total strong')).toHaveText('2')
+      await page.evaluate(() => window.dispatchEvent(new Event('finish-encoding')))
+      await expect(q('body')).toHaveAttribute('data-shared', 'image/png')
+      await page.evaluate(() => {
+        delete document.body.dataset.shared
+        delete document.body.dataset.encoding
+      })
+      await share.tap()
+      await expect(q('body')).toHaveAttribute('data-encoding', 'pending')
+      await q('.live-saved .round-share').tap()
+      await q('.live-saved .sp-identity button').last().tap()
+      await q('.live-saved .sp-author input').fill('新署名')
+      await expect(q('.live-saved .round-poster canvas')).toHaveAccessibleName(/^新署名/)
+      await page.evaluate(() => window.dispatchEvent(new Event('finish-encoding')))
+      assert.equal(await q('body').getAttribute('data-shared'), null)
+      answers = {}
+      await page.setViewportSize({ width, height: 568 })
+    }
+    provider = null
+    ranked = []
+    await page.goto(origin + '/?no-ranking#tier')
+    await expect(q('.dh-launch')).toContainText('暫無精選名單')
+    await expect(q('.dh-play')).toHaveCount(0)
+    await q('.dh-pick').click()
+    await expect(q('.dh-picklist button')).toHaveCount(rows.length)
+    await q('.dh-picklist button').first().click()
+    await q('.dh-picker .pl-main').click()
+    await expect(q('.tl-current')).toBeVisible()
+    await page.goto(origin + '/?no-ranking#/play/scale/yahoo,mirror')
+    await q('.dh-play').click()
+    await expect(q('.slide-card strong')).toContainText('Yahoo')
     offline = true
     await page.goto(origin + '/?offline')
     await expect(q('.dh-offline a[href*="withdraw"]')).toBeVisible()
     await expect(q('.dh-offline .tp-community')).toHaveCount(2)
     assert.deepEqual(changes, ['POST', 'DELETE'])
     assert.deepEqual(errors, [])
-    console.log(width, '首頁、兩種統計、直接作答、返回與斷線撤回入口通過')
+    console.log(width, '首頁、兩種統計、直接作答、已存圖卡、返回與斷線撤回入口通過')
+    if (mobile) console.log(width, '完整分級圖、統計刷新不中斷分享、換署名取消舊圖分享通過')
     await page.close()
   }
 } finally {

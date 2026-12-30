@@ -5,6 +5,15 @@
   overflow-wrap: anywhere;
   line-height: 1.6;
 }
+.tp-community[data-join] .live-submission {
+  padding-top: 8px;
+}
+.live-login .pl-link {
+  margin-inline: auto;
+}
+dialog .live-submission :is(.live-notice, .pl-btn, summary, input, button) {
+  scroll-margin-top: 68px;
+}
 .live-identity {
   margin: 4px 0 12px;
   color: var(--dim);
@@ -23,8 +32,230 @@
   margin: 8px 0 12px;
   border-block: 1px solid var(--line);
 }
-.live-sent summary {
+.live-sent > details > summary {
   padding-right: 88px;
+}
+.live-saved {
+  --brand: var(--ink);
+  --on-brand: var(--paper);
+}
+.live-saved > button {
+  color: var(--brand);
+}
+.live-saved .round-export {
+  padding-block: 10px;
+}
+.live-saved .round-poster {
+  padding: 0;
+  grid-area: auto;
+}
+.live-saved .round-export .pl-buttons button {
+  margin-bottom: 0;
+  font-size: 14px;
+}
+.live-saved .round-export .pl-buttons:has(button:nth-child(3)) svg {
+  display: none;
+}
+.live-saved .round-export .pl-buttons:has(button:nth-child(3)) button:last-child {
+  flex: 1.3;
+}
+.live-saved .round-export .round-share {
+  margin-inline: auto;
+}
+@media (max-width: 959px) {
+  .live-saved .round-poster canvas:not([hidden]) {
+    width: 100%;
+    max-height: none;
+  }
+  /* Keep the whole card visible while editing, except on a short visual viewport or in the outlet list. */
+  .live-saved:has(.pl-buttons) {
+    /* Keep actions in place between pointerdown and click when the input blurs. */
+    --saved-thumb: clamp(126px, 94dvh - 362px, min(48dvh, 390px, 100vw - 54px));
+  }
+  .live-saved:has(.pl-buttons) .round-poster canvas:not([hidden]) {
+    width: auto;
+    max-height: var(--saved-thumb);
+    border-radius: 2px;
+  }
+}
+@media (max-width: 959px) and (min-height: 480px) {
+  .live-saved:has(.pl-buttons) .round-poster {
+    position: sticky;
+    top: 53px;
+    min-height: calc(var(--saved-thumb) + 13px);
+    z-index: 1;
+    border-radius: 0;
+    background: var(--paper);
+    padding-block: 6px;
+    border-bottom: 1px solid var(--line);
+    align-items: center;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+  }
+  .live-saved:has(.pl-buttons) .round-poster > :first-child {
+    grid-column: 2;
+  }
+  .live-saved .round-export :is(.tl-custom, .sp-author) input {
+    scroll-margin-bottom: 32px;
+  }
+  .live-saved:has(.sp-selection[open]) .round-poster {
+    position: relative;
+    top: auto;
+    z-index: auto;
+  }
+  .live-saved:has(.pl-buttons) .poster-zoom {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    grid-area: 1 / 3;
+    gap: 4px;
+    font-size: 13px;
+    line-height: 1.3;
+    padding: 0;
+    border-radius: 10px;
+    background: var(--soft);
+    color: var(--ink);
+    width: 36px;
+    height: 58px;
+    justify-self: end;
+  }
+  .live-saved:has(.pl-buttons) .poster-zoom span {
+    display: none;
+  }
+  .live-saved:has(.pl-buttons) .poster-zoom svg {
+    margin: 0;
+    width: 19px;
+    height: 19px;
+  }
+  .live-saved:has(.pl-buttons) .round-export :is(button, summary):not(.pl-pick) {
+    scroll-margin-top: calc(var(--saved-thumb) + 20px);
+  }
+  .live-saved:has(.pl-buttons) .round-export > .pl-buttons {
+    scroll-margin-top: calc(var(--saved-thumb) + 20px);
+  }
+}
+/* Short phones have room for a wider preview when export actions share its row. */
+@media (max-width: 959px) and (min-height: 480px) and (max-height: 710px) {
+  .live-saved:has(.pl-buttons) {
+    /* Reserve the signature preview's aspect ratio as well as the fixed controls. */
+    --saved-thumb: clamp(150px, 94dvh - 264px - 10.2vw, 315px);
+    --actions: 94px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--actions);
+  }
+  .live-saved:has(.tl-custom[open]) {
+    --saved-thumb: clamp(150px, 94dvh - 264px - 12.5vw, 315px);
+  }
+  .live-saved:has(> button, > p) {
+    --poster-row: 2;
+  }
+  .live-saved:has(> button):has(> p) {
+    --poster-row: 3;
+  }
+  .live-saved:has(.pl-buttons) > :is(button, p) {
+    grid-column: 1 / -1;
+  }
+  .live-saved:has(.pl-buttons) .round-export {
+    display: contents;
+  }
+  .live-saved .tl-custom label,
+  .live-saved .sp-author {
+    margin-block: 2px;
+  }
+  .live-saved .round-export .round-custom {
+    margin-block: 0;
+  }
+  .live-saved .round-custom .sp-controls {
+    margin-bottom: 0;
+  }
+  .live-saved .tl-custom label {
+    gap: 1px;
+  }
+  .live-saved .tl-custom label > small {
+    margin-top: 5px;
+  }
+  .live-saved .poster-heading {
+    margin-block: 4px;
+  }
+  .live-saved .sp-author .poster-heading {
+    margin-block: 3px 7px;
+  }
+  .live-saved:has(.pl-buttons) :is(.round-export > *, .sp-formats, .round-poster) {
+    grid-column: 1 / -1;
+  }
+  .live-saved:has(.pl-buttons) .round-poster {
+    grid-row: var(--poster-row, 1);
+    grid-template-columns: minmax(0, 1fr) var(--actions);
+  }
+  .live-saved:has(.pl-buttons) .round-poster > :first-child {
+    grid-column: 1;
+  }
+  .live-saved:has(.pl-buttons) .poster-zoom {
+    grid-area: 1 / 2;
+    align-self: start;
+    flex-direction: row;
+    font-size: 14px;
+    width: calc(var(--actions) - 6px);
+    height: 44px;
+    gap: 6px;
+  }
+  .live-saved:has(.pl-buttons) .round-export > .pl-buttons {
+    position: sticky;
+    top: 109px;
+    z-index: 2;
+    grid-area: var(--poster-row, 1) / 2;
+    align-self: start;
+    justify-self: end;
+    width: calc(var(--actions) - 6px);
+    flex-direction: column;
+    margin: 56px 0 6px;
+    gap: 6px;
+  }
+  .live-saved .round-export > .pl-buttons button.pl-btn {
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 1px;
+    font-size: 13px;
+    gap: 3px;
+  }
+  .live-saved .round-export > .pl-buttons button svg {
+    display: none;
+  }
+  .live-saved:has(.sp-selection[open]) .round-export > .pl-buttons {
+    position: relative;
+    top: auto;
+    z-index: auto;
+  }
+}
+@media (min-width: 960px) and (min-height: 600px) {
+  dialog.dh-dialog:has(.live-saved .round-poster) {
+    max-width: min(94%, 980px);
+    padding-inline: 26px;
+  }
+  .live-saved:has(.round-poster) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 28px;
+    padding-bottom: 20px;
+  }
+  .live-saved > :is(button.pl-link, p) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .live-saved .round-poster {
+    top: 64px;
+    grid-column: 1;
+    padding: 12px;
+  }
+  .live-saved .round-export {
+    align-self: start;
+    margin-top: 12px;
+    padding-block: 0;
+  }
+  .live-saved .round-poster canvas:not([hidden]) {
+    max-height: clamp(285px, 94dvh - 270px, 490px);
+  }
 }
 .live-withdraw {
   position: absolute;
@@ -33,8 +264,20 @@
   padding-inline: 8px;
 }
 .live-submission .tp-check {
-  /* Show the entire default round, including the fifth choice, on phones. */
-  max-height: max(200px, 26dvh);
+  max-height: none;
+  overflow: visible;
+}
+.live-submission .tp-check:has(+ .live-more) {
+  margin-bottom: 0;
+}
+.live-more {
+  width: 100%;
+  border-block: 1px solid var(--line);
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.live-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 .live-submission p.live-risk {
   display: flex;
@@ -59,6 +302,27 @@
 }
 .live-submission .tp-agree input {
   margin-inline: 0;
+}
+@media (max-height: 680px) {
+  .live-submission p.live-risk {
+    margin-block: 6px;
+    padding: 8px;
+  }
+  .live-submission .tp-agree {
+    margin: 0;
+  }
+  .tp-community[data-join] {
+    scroll-margin-block: 3px;
+  }
+  .live-submission .live-identity {
+    margin: 0;
+  }
+  .live-submission .tp-check li {
+    min-height: 29px;
+  }
+  .live-submission .tp-check {
+    margin-block: 2px;
+  }
 }
 .live-receipts {
   border-top: 1px solid var(--line);

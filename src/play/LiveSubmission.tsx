@@ -1,10 +1,20 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { ArrowUpRight, TriangleAlert } from 'lucide-react'
+import {
+  createContext,
+  useContext,
+  type ComponentType,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { ArrowUpRight, ChevronDown, Image, TriangleAlert } from 'lucide-react'
 import { api, type Session, type User } from '../api'
 import { ALL_MEDIA } from '../catalog'
 import { LIVE_DAYS, LIVE_POLICY, type LiveKind, type LiveMine, type LiveSubmission } from '../liveContract'
 import { Logo, media } from './Logo'
-import { labels, type Ratings } from './scale'
+import { labels, type Point, type Ratings } from './scale'
 import { tierColors, tierLabels } from './tierPoster'
 import './LiveSubmission.css'
 
@@ -61,13 +71,24 @@ export function useLiveSession() {
 
 type Props = { kind: LiveKind; ratings: Ratings | Record<string, number> }
 
+// The review can open at the bottom of a sheet. Reveal it once the account
+// check finishes, without moving keyboard focus or scrolling a sheet behind it.
+function showReview(node: HTMLElement | null) {
+  const panel = node?.closest('.tp-community[data-join][open]')
+  if (!panel || (document.querySelector('dialog[open]') && !panel.closest('dialog[open]'))) return
+  panel.scrollIntoView({ block: 'nearest' })
+}
+
 export function LiveSubmission({ kind, ratings }: Props) {
   const { session, failed, retry } = useLiveSession()
+  const [started, setStarted] = useState(false)
+  const loginHint = useId()
+  const managing = !!useContext(SavedEditor)
   const user = session?.user
   return (
     <div className="live-submission">
       {failed ? (
-        <div role="alert">
+        <div role="alert" ref={showReview}>
           無法確認登入狀態。
           <button className="pl-link" onClick={retry}>
             重試
@@ -78,31 +99,54 @@ export function LiveSubmission({ kind, ratings }: Props) {
       ) : user?.provider === 'google' ? (
         <MyVotes key={user.id + kind} user={user} kind={kind} ratings={ratings} recheck={retry} />
       ) : (
-        <>
-          <p>可匿名試玩。提交或撤回即時統計需使用 Google 登入。</p>
+        <div className="live-login" ref={showReview}>
           {session.google ? (
             <>
-              <a href="/auth/google" className="pl-btn pl-main" target="_blank" rel="noopener noreferrer">
-                使用 Google 登入 <ArrowUpRight size={16} aria-hidden />
-              </a>
-              <p className="pl-muted">
-                {user && '這會切換目前登入的帳號。'}登入後請切回此分頁確認，答案不會自動送出。
+              <p id={loginHint}>
+                {user && '這會切換目前登入的帳號。'}
+                {managing
+                  ? '登入可用已提交的評分製圖或撤回。草稿不會自動送出。'
+                  : '登入後回到本頁確認，評分不會自動送出。'}
               </p>
+              <a
+                href="/auth/google"
+                className="pl-btn pl-main"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-describedby={loginHint}
+                onClick={() => setStarted(true)}
+              >
+                使用 Google 登入 <ArrowUpRight size={16} aria-hidden />
+                <span className="pl-sr">（另開分頁）</span>
+              </a>
             </>
           ) : (
             <p role="status">Google 登入暫時無法使用。</p>
           )}
-          <button type="button" className="pl-link" onClick={retry}>
-            重新確認登入狀態
-          </button>
-        </>
+          {(started || !session.google) && (
+            <button type="button" className="pl-link" onClick={retry}>
+              重新確認登入狀態
+            </button>
+          )}
+        </div>
       )}
     </div>
   )
 }
 
-function validLevel(n: unknown): n is number {
+function validLevel(n: unknown): n is Point {
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 4
+}
+
+// Never extend retention for unchanged votes or remove earlier answers
+// that happen to be outside this draft.
+export function draftRatings(ratings: Props['ratings'], previous?: LiveMine['answers']) {
+  const answers: Record<string, number> = {}
+  for (const { id } of media) {
+    const level = ratings[id]
+    if (validLevel(level) && previous?.[id] !== level) answers[id] = level
+  }
+  return answers
 }
 
 async function votes(kind: LiveKind, userId: string, change?: LiveSubmission | number) {
@@ -138,27 +182,88 @@ async function votes(kind: LiveKind, userId: string, change?: LiveSubmission | n
 function VoteList({ kind, answers }: { kind: LiveKind; answers: Record<string, number> }) {
   const colors = kind === 'tiers' ? tierColors : ['#2860d7', '#8cbaff', '#b4bfcc', '#69d4b0', '#008467']
   const rows = Object.entries(answers)
+  const listId = useId()
+  const [expanded, setExpanded] = useState(false)
+  const preview = 5
   return (
-    <ul className="tp-check" tabIndex={rows.length > 5 ? 0 : undefined}>
-      {rows.map(([id, value]) => {
-        const outlet = media.find((m) => m.id === id)
-        return (
-          <li key={id}>
-            {outlet && <Logo media={outlet} size={24} />}
-            {outlet?.name ?? ALL_MEDIA.find((m) => m.id === id)?.name ?? id}
-            <b
-              className="tp-badge"
-              style={{
-                background: colors[value],
-                color: kind === 'scale' && (value === 0 || value === 4) ? 'white' : undefined,
-              }}
-            >
-              {(kind === 'tiers' ? tierLabels : labels)[value]}
-            </b>
-          </li>
-        )
-      })}
-    </ul>
+    <>
+      <ul className="tp-check" id={listId}>
+        {(expanded ? rows : rows.slice(0, preview)).map(([id, value]) => {
+          const outlet = media.find((m) => m.id === id)
+          return (
+            <li key={id}>
+              {outlet && <Logo media={outlet} size={24} />}
+              {outlet?.name ?? ALL_MEDIA.find((m) => m.id === id)?.name ?? id}
+              <b
+                className="tp-badge"
+                style={{
+                  background: colors[value],
+                  color: kind === 'scale' && (value === 0 || value === 4) ? 'white' : undefined,
+                }}
+              >
+                {(kind === 'tiers' ? tierLabels : labels)[value]}
+              </b>
+            </li>
+          )
+        })}
+      </ul>
+      {rows.length > preview && (
+        <button
+          type="button"
+          className="pl-link live-more"
+          aria-controls={listId}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? '收起清單' : '展開其餘 ' + (rows.length - preview) + ' 家'}
+          <ChevronDown size={16} aria-hidden />
+        </button>
+      )}
+    </>
+  )
+}
+
+// Only the account manager mounts an editor. Account answers never enter
+// the ongoing round, and all editor state dies with the account or revision.
+export type SavedRatings = { kind: LiveKind; answers: Record<string, Point> }
+export const SavedEditor = createContext<ComponentType<SavedRatings> | null>(null)
+
+function SavedPoster({
+  kind,
+  answers,
+  expanded,
+}: {
+  kind: LiveKind
+  answers: LiveMine['answers']
+  expanded: boolean
+}) {
+  const Editor = useContext(SavedEditor)
+  const [open, toggle] = useState(false)
+  // Refreshing public totals must not invalidate an in-flight PNG export.
+  const current = useMemo(() => {
+    const ratings: Record<string, Point> = {}
+    for (const { id } of media) {
+      const value = answers[id]
+      if (validLevel(value)) ratings[id] = value
+    }
+    return ratings
+  }, [answers])
+  const count = Object.keys(current).length
+  if (!Editor || !count) return null
+  return (
+    <div className="live-saved">
+      {!expanded && (
+        <button className="pl-link" aria-expanded={open} onClick={() => toggle(!open)}>
+          <Image aria-hidden size={17} /> {open ? '收起圖卡' : '用已提交的評分製圖'}
+        </button>
+      )}
+      {(expanded || open) && (
+        <>
+          {count !== Object.keys(answers).length && <p>僅顯示目前名單內的 {count} 家。</p>}
+          <Editor kind={kind} answers={current} />
+        </>
+      )}
+    </div>
   )
 }
 
@@ -205,7 +310,7 @@ function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck
 
   if (!mine)
     return failed ? (
-      <div role="alert">
+      <div role="alert" ref={showReview}>
         無法確認已提交的評分。
         <button
           className="pl-link"
@@ -221,13 +326,7 @@ function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck
       <p role="status">讀取已提交的評分…</p>
     )
 
-  // Do not silently extend retention for unchanged votes or remove earlier
-  // answers that happen to be outside the current draft.
-  const answers: Record<string, number> = {}
-  for (const { id } of media) {
-    const level = ratings[id]
-    if (validLevel(level) && mine.answers[id] !== level) answers[id] = level
-  }
+  const answers = draftRatings(ratings, mine.answers)
   const previous = Object.keys(mine.answers).length
   const count = Object.keys(answers).length
   const submission: LiveSubmission = { policy: LIVE_POLICY, consent: true, answers, revision: mine.revision }
@@ -272,7 +371,7 @@ function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck
 
   return (
     <>
-      <div className="live-identity">
+      <div className="live-identity" ref={showReview}>
         <b>{user.name}</b> · Google 帳號
       </div>
       <div className="live-notice" role="status" ref={status} tabIndex={-1}>
@@ -284,6 +383,7 @@ function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck
             <summary>已提交 {previous} 家</summary>
             <VoteList kind={kind} answers={mine.answers} />
           </details>
+          <SavedPoster key={mine.revision} kind={kind} answers={mine.answers} expanded={!count} />
           <button
             type="button"
             className="pl-link live-withdraw"
@@ -300,9 +400,7 @@ function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck
         <>
           <b>待提交 · {count} 家</b>
           <VoteList kind={kind} answers={answers} />
-          <p className="pl-muted">
-            包含本頁新增或修改的{subject}，與圖卡選取無關。每家只計最新一票，其他評分保持不變。
-          </p>
+          <p className="pl-muted">提交這 {count} 家，與圖卡選取無關。</p>
           <p className="live-risk" id={instance}>
             <TriangleAlert size={18} aria-hidden />
             <span>
@@ -329,9 +427,9 @@ function MyVotes({ kind, ratings, user, recheck }: Props & { user: User; recheck
             提交{subject} · {count} 家
           </button>
         </>
-      ) : (
-        <p className="pl-muted">{previous ? '沒有新評分。' : '評一家後就能自願提交。'}</p>
-      )}
+      ) : !previous ? (
+        <p className="pl-muted">評一家後就能自願提交。</p>
+      ) : null}
     </>
   )
 }

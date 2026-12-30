@@ -404,6 +404,15 @@ dialog:has(> .pl-news) > .pl-head {
     font-size: 12px;
   }
 }
+/* Keep low-resolution source images beside the headline at thumbnail size. */
+.rp-story[data-lead='true'] .pl-article:has(.rp-photo[data-small]) {
+  grid-template-columns: min(29%, 104px) 1fr;
+  align-items: center;
+}
+.rp-story[data-lead='true'] .rp-photo[data-small] {
+  height: auto;
+  aspect-ratio: 1.48;
+}
 @media (max-height: 640px) and (max-width: 465px) {
   /* Keep the headline and the toggle in view together on shorter phones. */
   .rp-story[data-lead='true'] .pl-article[data-photo='true'] {
@@ -645,3 +654,7 @@ dialog:has(> .pl-news) > .pl-head {
 .pl-find input:only-child {
   grid-column: 1 / -1;
 }
+
+.rp-mark:has(svg) img:not([data-ready]) { display:none; }
+.rp-mark:has(img[data-ready]) svg { display:none; }
+.rp-mark:has(img:not([data-ready]) + img[data-ready]) img { margin-left:0; }
