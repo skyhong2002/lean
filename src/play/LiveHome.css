@@ -11,17 +11,6 @@
   font-weight: 750;
   line-height: 1;
 }
-.dh-home,
-.dh-offline {
-  font-family: 'Helvetica Neue', Arial, 'PingFang TC', 'Noto Sans CJK TC', sans-serif;
-  --ink: light-dark(#161c25, #f4f6fd);
-  --dim: light-dark(#5b6676, #b2bdca);
-  --soft: light-dark(#f4f6f9, #242d36);
-  --line: light-dark(#dfe5eb, #394550);
-  --accent: light-dark(#b94314, #ff9166);
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
 .dh-offline {
   padding-top: 12vh;
   display: grid;
@@ -165,13 +154,13 @@
   color: var(--ink);
   box-shadow: 0 1px 4px #16203722;
 }
-.dh-options i {
+:is(.dh-options, .dh-manage .reader-tabs) i {
   width: 23px;
   height: 11px;
   border-radius: 8px;
   background: linear-gradient(100deg, #2254ca, #a5ccff, #99e7c8, #007855);
 }
-.dh-options svg {
+:is(.dh-options, .dh-manage .reader-tabs) svg {
   color: var(--accent);
 }
 .dh-lead {
@@ -846,6 +835,13 @@
   padding-inline: 20px;
   font-size: 15px;
 }
+.dh-dialog .pl-head button {
+  border-radius: 10px;
+}
+.dh-dialog .pl-head button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
 .dh-mobile {
   display: grid;
 }
@@ -871,14 +867,41 @@
   text-decoration: underline;
 }
 .dh-manage > .tp-community {
-  border-top: none;
+  border: none;
   margin: 0;
 }
-.dh-manage .pl-other-modes {
-  margin-top: 12px;
-  display: flex;
-  justify-content: space-around;
-  flex-wrap: wrap;
+.dh-manage .reader-profile {
+  margin-bottom: 14px;
+}
+.dh-manage .reader-tabs {
+  scroll-margin-top: 56px;
+}
+.dh-manage .live-sent {
+  border-bottom: none;
+}
+.dh-manage .live-withdraw {
+  color: var(--dim);
+}
+.live-archive {
+  text-align: left;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.live-archive .reader-link {
+  gap: 9px;
+}
+.live-archive a svg {
+  color: var(--dim);
+}
+.live-archive a svg:last-child {
+  margin-left: auto;
+}
+.live-archive small {
+  display: block;
+  padding: 0 0 2px 26px;
+  color: var(--dim);
+  line-height: 1.55;
+  font-size: 13px;
 }
 .dh-manage .pl-btn {
   color: var(--brand);
@@ -1507,9 +1530,6 @@
 
 .dh-dialog:has(.live-saved .round-poster) {
   scroll-padding-top: 54px;
-}
-.dh-manage .tp-community[open] > summary {
-  scroll-margin-top: 56px;
 }
 
 @media (max-height: 620px) and (max-width: 760px) {

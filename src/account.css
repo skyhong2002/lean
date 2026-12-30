@@ -67,3 +67,137 @@
   .account .account-panel { padding: 16px; }
   .account-switch button { min-height: 44px; }
 }
+
+/* The standalone /previous/ account pages use the same shell as the play site. */
+.reader-page {
+  --paper: light-dark(white, #181d21);
+  --muted: var(--dim);
+  --subtle: var(--soft);
+  --line-soft: var(--line);
+  --line-strong: light-dark(#909baa, #68798b);
+  --surface: var(--paper);
+  --accent-strong: var(--accent);
+  --brand: #ff632e;
+  --column: min(640px, 100% - 32px);
+  background: var(--paper);
+  min-height: 100dvh;
+  padding-bottom: max(32px, env(safe-area-inset-bottom));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .reader-page {
+    color-scheme: dark;
+  }
+}
+.reader-page header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.reader-page header > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  width: min(1100px, 100% - 64px);
+  margin: auto;
+}
+.reader-page main {
+  width: var(--column);
+  margin: 24px auto 0;
+  padding: 0;
+}
+.reader-page .btn {
+  min-height: 44px;
+  padding-inline: 12px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.reader-page h1 {
+  font-size: clamp(20px, 5vw, 24px);
+  font-weight: 700;
+}
+.reader-page .flow-heading {
+  margin: 0 0 12px;
+  gap: 8px;
+}
+.reader-page .account-login > .account-alert {
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.reader-page .account-history .flow-heading {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.reader-page .account-history .btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+.reader-page .account-history .btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.reader-page .account-history .flow-heading .btn {
+  color: var(--muted);
+}
+.reader-page .account-history .account-records {
+  gap: 0;
+}
+.reader-page .account-records li {
+  padding: 16px 0 8px;
+  border: none;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+}
+.reader-page .account-records .account-row {
+  flex-wrap: nowrap;
+  align-items: start;
+}
+.reader-page .account-records .flow-actions {
+  width: auto;
+  flex: none;
+}
+.reader-page .account-records details {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.reader-page .account-records summary {
+  min-height: 44px;
+  font-size: 14px;
+}
+.reader-page .account-records dl div {
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+  font-size: 14px;
+}
+.reader-page :is(.account-note, .community, [role='status']) {
+  font-size: 14px;
+}
+.reader-page .community > p {
+  margin-block: 12px;
+}
+.reader-page .community > [role='status'] {
+  padding-block: 20px;
+  color: var(--ink);
+  border-block: 1px solid var(--line);
+}
+@media (max-width: 760px) {
+  .reader-page header > div {
+    width: var(--column);
+    min-height: 56px;
+  }
+  .reader-page main {
+    margin-top: 16px;
+  }
+}
+@media (max-width: 374px) {
+  .reader-page .reader-empty p {
+    font-size: 14px;
+  }
+  .reader-page .reader-action {
+    padding-inline: 10px;
+  }
+}

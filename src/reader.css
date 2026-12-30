@@ -1,0 +1,131 @@
+/* Shared by the account bundle and the card manager. Follow tag.observe.tw's
+   reader tabs, profile and action sizes without bringing in its page chrome. */
+.reader-page,
+.dh-home,
+.dh-offline {
+  font-family: 'Helvetica Neue', Arial, 'PingFang TC', 'Noto Sans CJK TC', sans-serif;
+  --ink: light-dark(#161c25, #f4f6fd);
+  --dim: light-dark(#5b6676, #b2bdca);
+  --soft: light-dark(#f4f6f9, #242d36);
+  --line: light-dark(#dfe5eb, #394550);
+  --accent: light-dark(#b94314, #ff9166);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.reader-profile,
+.reader-link,
+.reader-action,
+.reader-tabs,
+.reader-tabs :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  text-decoration: none;
+}
+.reader-profile {
+  gap: 12px;
+  line-height: 1.45;
+}
+.reader-profile > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
+  font-weight: 650;
+  border-radius: 50%;
+  color: light-dark(#9a3412, #fed7aa);
+  background: light-dark(#ffedd5, #7c2d12);
+}
+.reader-profile > div {
+  min-width: 0;
+  margin-right: auto;
+}
+.reader-profile bdi,
+.reader-profile small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader-profile bdi {
+  font-size: 16px;
+  font-weight: 650;
+}
+.reader-profile small {
+  color: var(--dim);
+  font-size: 13px;
+}
+.reader-profile > :last-child {
+  flex: none;
+}
+.reader-profile .reader-link svg:first-child {
+  display: none;
+}
+.reader-link {
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.reader-link:hover {
+  color: var(--accent);
+}
+.reader-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 20px;
+  border-top: 1px solid var(--line);
+}
+.reader-empty strong,
+.reader-page .reader-empty p {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.reader-action,
+.dh-home a.reader-action,
+.reader-page .btn-primary {
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 8px 14px;
+  min-height: 44px;
+  background: #c2410c;
+  color: white;
+}
+.reader-action:hover,
+.dh-home a.reader-action:hover {
+  background: #9a3412;
+}
+.reader-page .account-login > .reader-action,
+.dh-manage .live-login .reader-action {
+  justify-content: center;
+  margin-bottom: 16px;
+}
+.reader-tabs {
+  margin-block: 14px;
+  padding: 4px;
+  gap: 4px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.reader-tabs :is(a, button) {
+  min-height: 44px;
+  flex: 1;
+  justify-content: center;
+  font-weight: 600;
+  border-radius: 7px;
+  color: var(--dim);
+}
+.reader-tabs :is(a, button):hover {
+  color: var(--ink);
+}
+.reader-tabs :is([aria-current], [aria-pressed='true']) {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 1px 4px #16203722;
+}
