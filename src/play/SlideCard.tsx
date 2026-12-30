@@ -82,7 +82,7 @@ export default function SlideCard(props: ScaleProps) {
         showKeys={!!firstKeyAnswer && props.current.id !== firstKeyAnswer}
         {...props}
         reportMark={
-          props.side || (props.side !== undefined && import.meta.env.MODE !== 'production-play') ? (
+          props.side !== undefined ? (
             <Newspaper size={16} aria-hidden />
           ) : (
             <ReportMark item={props.current} period={props.period} />
@@ -140,6 +140,7 @@ function Card({
   advance: (value: Point | 'skip', keyboard: boolean) => void
 }) {
   const { id, name } = current
+  const searchRail = side && import.meta.env.MODE === 'production-play'
   const row = bundle.rows.find((r) => r.id === id)!
   const [broken, markBroken] = useState(false)
   const wordmark = !broken && row.wordmark
@@ -606,7 +607,7 @@ function Card({
         {picker}
         <button
           className="slide-news pl-link"
-          aria-pressed={side}
+          aria-pressed={searchRail ? undefined : side}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId)
             articleStart.current = { x: e.clientX, y: e.clientY }
@@ -623,7 +624,7 @@ function Card({
             if (e.detail === 0 || articleStart.current) news(id)
           }}
         >
-          {reportMark} 看報導
+          {reportMark} {searchRail ? '搜尋報導' : '看報導'}
         </button>
         {!editingSkip && (
           <button

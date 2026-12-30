@@ -41,7 +41,7 @@ import { spectrum } from './posterTraffic'
 import { tierTheme } from './tierPoster'
 import { labels, pickerKey, focusPicker, type Ratings, type Point } from './scale'
 import AiRoundPanel from './AiRoundPanel'
-import { Reference } from './Reference'
+import { Reference, ReportRail, openReportSearch } from './Reference'
 import TierList, { TierPreview, useTierDraft } from './TierList'
 import './Report.css'
 import { LiveHome, MissingDeck } from './LiveHome'
@@ -504,9 +504,9 @@ function Play() {
   const [desktop, setDesktop] = useState(
     () => matchMedia('(min-width: 960px) and (min-height: 600px)').matches,
   )
-  // On wide screens, start with the current round. Readers can explicitly
-  // replace it with the outlet directory or reporting for this question.
-  const [showSide, toggleSide] = useState<'round' | 'list' | 'news'>(production ? 'round' : 'news')
+  // The offline edition still alternates the directory and reports. Live
+  // rounds use the same media picker and progress strip at every width.
+  const [directory, showDirectory] = useState(false)
   const paired = mode === 0 && desktop && !tier
   useLayoutEffect(() => {
     const wide = matchMedia('(min-width: 960px) and (min-height: 600px)')
@@ -579,14 +579,12 @@ function Play() {
   }, [recap])
   useLayoutEffect(() => {
     if (!production || recap || home || tier) return
-    const row = document.querySelector<HTMLElement>('.round-queue .round-list [aria-current]')
-    if (row) row.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const current = document.querySelector<HTMLElement>('.round-strip [aria-current]')
     if (current && current.parentElement) {
       const strip = current.parentElement
       strip.scrollLeft = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2
     }
-  }, [id, paired, home, tier, recap, showSide])
+  }, [id, paired, home, tier, recap, reviewing])
   const Board = boards[mode]
   const OtherMode = mode ? GalleryHorizontalEnd : Layers
   const close = () => {
@@ -620,7 +618,7 @@ function Play() {
       setReverted(undefined)
       locate((n) => n + 1)
     }
-    toggleSide(production ? 'round' : 'news')
+    showDirectory(false)
     showHome(false)
     changeTier(toTier)
   }
@@ -820,11 +818,10 @@ function Play() {
   const picker = (
     <button
       className="pl-progress"
-      aria-pressed={paired ? showSide === 'list' : undefined}
+      aria-pressed={!production && paired ? directory : undefined}
       onClick={() => {
-        if (!paired) return open('list')
-        if (production && showSide === 'list') return toggleSide('round')
-        toggleSide('list')
+        if (production || !paired) return open('list')
+        showDirectory(true)
         requestAnimationFrame(() => {
           const search = document.querySelector<HTMLInputElement>('.pl-directory input')
           if (search && matchMedia('(pointer: fine)').matches && !document.querySelector('dialog[open]')) {
@@ -834,8 +831,9 @@ function Play() {
         })
       }}
       aria-label={
-        (production ? '找媒體，' : progress ? '挑媒體 ' + progress + '，' : '挑媒體，') +
-        '已填 ' +
+        (production ? '找媒體 ' : '挑媒體 ') +
+        progress +
+        '，已填 ' +
         roundAnswered.length +
         (first && roundSkipped.length > 0 && !seenAll ? ' 家' : ' 家，略過 ' + roundSkipped.length + ' 家') +
         '，共 ' +
@@ -845,7 +843,7 @@ function Play() {
     >
       <Search size={17} aria-hidden />
       {production ? '找媒體' : '挑媒體'}
-      {!!progress && !(production && paired) && <small>{progress}</small>}
+      {!!progress && <small>{progress}</small>}
     </button>
   )
   const pending = resume ?? batch.find((m) => answers[m.id] === undefined)?.id
@@ -877,6 +875,12 @@ function Play() {
     </>
   )
   const read = (key: string) => {
+    if (paired) {
+      if (production) return openReportSearch()
+      showDirectory(false)
+      document.querySelector('.pl-rail .pl-news')?.scrollTo(0, 0)
+      return
+    }
     focus(key)
     open('news')
   }
@@ -1145,6 +1149,7 @@ function Play() {
           )}
           answers={answers}
           draft={tierDraft}
+          desktop={desktop}
           selection={posterSelection}
           reply={answerFriend}
           ratings={ranking}
@@ -1173,7 +1178,7 @@ function Play() {
   return (
     <main
       data-live={production || undefined}
-      data-paired={paired && showSide === 'news'}
+      data-paired={paired && !directory && !recap}
       className="play"
       data-mode={mode}
       onClickCapture={guardReturn}
@@ -1314,16 +1319,8 @@ function Play() {
           select={selectOnBoard}
           rate={rate}
           next={next}
-          side={paired ? showSide === 'news' : undefined}
-          news={
-            paired
-              ? () => {
-                  if (showSide === 'news' && !production)
-                    document.querySelector('.pl-rail .pl-news')?.scrollTo(0, 0)
-                  else toggleSide(showSide === 'news' ? 'round' : 'news')
-                }
-              : read
-          }
+          side={paired ? !directory : undefined}
+          news={read}
         />
       )}
       {!recap && (
@@ -1332,7 +1329,7 @@ function Play() {
             {feedback && lastLabel ? lastLabel.name + '，' + lastLabel.status : ''}
           </span>
           {production && mode === 0 && !editing && !reviewing ? (
-            <div className="round-tray" data-wide={paired}>
+            <div className="round-tray">
               <button
                 className="pl-link"
                 onClick={undo}
@@ -1342,21 +1339,19 @@ function Play() {
                 <Undo2 size={18} aria-hidden />
                 撤銷
               </button>
-              {!paired && (
-                <div className="round-strip" role="group" aria-label="這一輪的媒體">
-                  {batch.map((m) => (
-                    <button
-                      key={m.id}
-                      aria-current={m.id === id ? 'step' : undefined}
-                      data-grade={answers[m.id]}
-                      onClick={() => jumpToMedia(m.id)}
-                      aria-label={m.name + '，' + describe(answers[m.id])}
-                    >
-                      <Logo media={m} size={28} />
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div className="round-strip" role="group" aria-label="這一輪的媒體">
+                {batch.map((m) => (
+                  <button
+                    key={m.id}
+                    aria-current={m.id === id ? 'step' : undefined}
+                    data-grade={answers[m.id]}
+                    onClick={() => jumpToMedia(m.id)}
+                    aria-label={m.name + '，' + describe(answers[m.id])}
+                  >
+                    <Logo media={m} size={28} />
+                  </button>
+                ))}
+              </div>
               <button
                 className="pl-link"
                 disabled={!roundAnswered.length}
@@ -1501,83 +1496,31 @@ function Play() {
           )}
         </div>
       )}
-      {!recap && paired && showSide === 'round' && (
-        <aside className="round-queue" aria-label={revisingEarlier ? '累計媒體' : '這一輪的媒體'}>
-          <div className="pl-row">
-            <h2>{revisingEarlier ? '累計立場' : '這一輪'}</h2>
-            <span>
-              {revisingEarlier
-                ? answered.length + ' 家'
-                : roundAnswered.length + roundSkipped.length + ' / ' + batch.length}
-            </span>
-          </div>
-          {!revisingEarlier && (
-            <progress
-              aria-label="本輪進度"
-              max={batch.length}
-              value={roundAnswered.length + roundSkipped.length}
-            />
-          )}
-          <div className="round-list">
-            {(revisingEarlier ? editList : batch).map((m) => (
-              <button
-                className="pl-pick"
-                key={m.id}
-                onClick={() => jumpToMedia(m.id, revisingEarlier)}
-                aria-current={m.id === id ? 'step' : undefined}
-              >
-                <Logo media={m} size={42} />
-                <b>{m.name}</b>
-                <small data-grade={answers[m.id]}>
-                  {m.id === id && answers[id] === undefined ? '作答中' : describe(answers[m.id])}
-                </small>
-                {answers[m.id] === undefined ? (
-                  <ArrowRight size={16} aria-hidden />
-                ) : (
-                  <Pencil size={16} aria-hidden />
-                )}
-              </button>
-            ))}
-          </div>
-          <div className="round-keys">
-            <kbd>1</kbd> – <kbd>5</kbd> 預選　<kbd>Enter</kbd> 確認
-          </div>
-        </aside>
-      )}
-      {!recap && paired && showSide === 'list' && (
+      {!recap && paired && directory && (
         <aside
           className="pl-directory"
           aria-label="挑媒體"
           onKeyDown={(e) => {
             if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              toggleSide(production ? 'round' : 'news')
+              showDirectory(false)
               document.querySelector<HTMLButtonElement>('.slide-actions .pl-progress')?.focus()
             }
           }}
         >
           <List
-            batch={production ? batch : undefined}
             answers={answers}
             current={id}
             skippedOnly={false}
             jump={(key) => {
               jumpToMedia(key)
-              toggleSide(production ? 'round' : 'news')
+              showDirectory(false)
             }}
           />
         </aside>
       )}
-      {!recap && paired && showSide === 'news' && panel !== 'news' && (
-        <aside className="pl-rail" aria-label={get(id).name + '的報導'}>
-          <Reference
-            key={id}
-            item={get(id)}
-            period={period}
-            close={() => toggleSide(production ? 'round' : 'list')}
-            inline
-          />
-        </aside>
+      {!recap && paired && !directory && panel !== 'news' && (
+        <ReportRail item={get(id)} period={period} />
       )}
       {panel && (
         <Sheet
@@ -1690,9 +1633,10 @@ function Play() {
           {panel === 'list' && (
             <List
               batch={production ? batch : undefined}
+              current={id}
               answers={answers}
-              skippedOnly={revisit}
-              jump={jumpToMedia}
+              skippedOnly={revisit && !revisingEarlier}
+              jump={(key) => jumpToMedia(key, revisingEarlier && typeof answers[key] === 'number')}
             />
           )}
           {panel === 'preview' && (
@@ -1766,8 +1710,8 @@ function Play() {
               </nav>
               <p>依近期政治報導的印象作答。「多方並陳」指呈現不同立場。不熟悉可略過。</p>
               <p>
-                左右滑動或點選，拉回取消。「挑媒體」可改答。左右鍵或數字 1 到 5 預選，Enter 確認，Esc
-                取消。整排拖動 Logo 或用方向鍵直接作答，和單張共用答案。
+                左右滑動或點選，拉回取消。「{production ? '找媒體' : '挑媒體'}」可改答。左右鍵或數字 1 到 5
+                預選，Enter 確認，Esc 取消。整排拖動 Logo 或用方向鍵直接作答，和單張共用答案。
               </p>
               {production && <ScalePublic manage answers={answers} period={period} />}
               {privacy}

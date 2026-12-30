@@ -15,6 +15,7 @@ const rows = ALL_MEDIA.map(({ id, name }) => ({
   politics: null,
 }))
 const origin = 'https://lean.invalid'
+const channels = { cna: [{ youtubeId: 'UC7ymKGCl6EVLh7z6sq7TBZA', title: '中央社', id: '1346' }] }
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL })
 try {
   for (const width of [320, 1280]) {
@@ -81,9 +82,28 @@ try {
         return route.fulfill(
           offline
             ? { status: 503 }
-            : { json: { rows, ranked, channels: {}, month: '202611', fetchedAt: new Date().toISOString() } },
+            : { json: { rows, ranked, channels, month: '202611', fetchedAt: new Date().toISOString() } },
         )
-      if (pathname === '/api/play/reports') return route.fulfill({ json: {} })
+      if (pathname === '/api/play/reports') {
+        if (headers.cookie) errors.push('Report request received identity')
+        const params = new URL(request.url()).searchParams
+        const id = params.get('media')
+        if (id !== 'cna') return route.fulfill({ json: {} })
+        const publishedAt = new Date().toISOString()
+        const story = {
+          title: '立院討論' + (params.get('q') ?? '預算案'),
+          publishedAt,
+          url: 'https://article.invalid/cna',
+          summary: '這是一則用來測試桌面與手機閱讀流程的摘要，並非實際新聞內容。',
+          related: [
+            { media: 'pts', title: '公視預算案對照', url: 'https://article.invalid/pts', publishedAt, shared: [] },
+          ],
+        }
+        const feed = params.has('q') ? 'reference' : 'legislature'
+        return route.fulfill({
+          json: { [feed]: { articles: [story], fetchedAt: publishedAt } },
+        })
+      }
       if (pathname === '/api/live/tiers/mine' && provider === 'google') {
         assert.equal(headers['x-lean-user'], 'google')
         const saved = Object.fromEntries(rows.slice(0, 20).map(({ id }, i) => [id, i % 5]))
@@ -238,14 +258,49 @@ try {
     await q('.dh-picker input').fill('')
     await escape()
     await q('.dh-play').click()
-    await expect(q('.pl-rail,.pl-preview')).toHaveCount(0)
-    await expect(q('.round-queue .pl-pick,.round-strip button')).toHaveCount(8)
+    await expect(q('.pl-preview')).toHaveCount(0)
+    await expect(q('.round-strip button')).toHaveCount(8)
+    await expect(q('.pl-progress small')).toHaveText('0/8')
+    if (mobile) {
+      await expect(q('.pl-rail')).toHaveCount(0)
+      await q('.slide-news').click()
+      await expect(q('dialog .rp-story')).toContainText('預算案')
+      await escape()
+    } else {
+      const rail = q('.pl-rail')
+      const left = await q('.slide-deck').boundingBox()
+      const right = await rail.boundingBox()
+      assert(left && right && left.x + left.width < right.x)
+      await expect(rail).toHaveAccessibleName('中央社的報導')
+      await expect(q('.rp-others')).toContainText('公視預算案對照')
+      await q('.rp-expand').click()
+      await expect(q('.rp-abstract')).toContainText('測試桌面')
+      await q('.rp-deskhead button').click()
+      await expect(q('.pl-video a').last()).toHaveAttribute('href', /channelId=1346/)
+      await q('.slide-news').click()
+      const input = q('.pl-search-news input')
+      await expect(input).toBeFocused()
+      await input.fill('交通')
+      await input.press('Enter')
+      await expect(q('.rp-story')).toContainText('立院討論交通')
+      await q('.pl-progress').click()
+      await expect(q('dialog .pl-pick')).toHaveCount(8)
+      await escape()
+      await expect(q('.rp-story')).toContainText('立院討論交通')
+      await expect(q('.slide-deck')).toBeInViewport({ ratio: 1 })
+      assert.deepEqual(await q('.slide-deck').boundingBox(), left)
+    }
     await expect(q('.slide-card strong')).toHaveText(rows[0].name)
     await expect(q('.slide-card strong')).not.toHaveClass('pl-sr')
     await expect(q('.slide-drag')).toBeVisible()
     await expect(q('.slide-scale [aria-checked=true]')).toHaveCount(0)
     await q('.slide-scale button').first().click()
     await expect(q('.slide-card strong')).toHaveText(rows[1].name)
+    if (!mobile) {
+      await expect(q('.pl-rail')).toHaveAccessibleName(rows[1].name + '的報導')
+      await expect(q('.pl-rail .rp-story, .pl-rail .pl-video')).toHaveCount(0)
+      await expect(q('.pl-rail .rp-empty')).toBeVisible()
+    }
     await q('.dh-back').click()
     await expect(q('.dh-play')).toContainText('已評 1/8')
     await expect(q('.dh-total strong')).toHaveText('0')
@@ -385,9 +440,39 @@ try {
     await expect(q('.dh-picklist button')).toHaveCount(2)
     await q('.dh-picker .pl-main').click()
     await expect(q('.tl-current')).toBeVisible()
-    // Empty row space can turn into an edit control after a rating.
-    // Hit-test on each click to exercise both the capture and target guards.
+    await expect(q('.tl-upcoming')).toBeVisible()
+    if (mobile) {
+      await expect(q('.pl-rail')).toHaveCount(0)
+      await q('.tl-news').click()
+      await expect(q('dialog .rp-levels button')).toHaveCount(5)
+      await escape()
+    }
     if (!mobile) {
+      const first = await q('.rp-deskhead strong').innerText()
+      await expect(q('.tl-current')).toHaveAccessibleName(new RegExp(first))
+      await page.setViewportSize({ width: 960, height: 600 })
+      const hand = await q('.tl-hand').boundingBox()
+      const board = await q('.tl-board').boundingBox()
+      const rail = await q('.pl-rail').boundingBox()
+      assert(hand && board && rail && hand.y + hand.height <= board.y && board.x + board.width < rail.x)
+      assert.equal(hand.x, board.x)
+      const prompt = await q('.tl-instruction').boundingBox()
+      assert(prompt && prompt.y + prompt.height < hand.y + hand.height)
+      const lastLevel = await q('.tl-target').last().boundingBox()
+      const tools = await q('.tl-tools').boundingBox()
+      assert(lastLevel && tools && lastLevel.height >= 44 && lastLevel.y + lastLevel.height <= tools.y)
+      await expect(q('.tl-actions')).toBeInViewport({ ratio: 1 })
+      await q('.tl-news').click()
+      await expect(q('.pl-search-news input')).toBeFocused()
+      await page.keyboard.type('123')
+      await expect(q('.pl-search-news input')).toHaveValue('123')
+      await escape()
+      await page.setViewportSize({ width: 820, height: 820 })
+      await expect(q('.pl-rail')).toHaveCount(0)
+      await page.setViewportSize({ width, height: 820 })
+      await expect(q('.rp-deskhead strong')).toHaveText(first)
+      // Empty row space can turn into an edit control after a rating.
+      // Hit-test on each click to exercise both the capture and target guards.
       const row = q('[data-level="1"] .tl-target')
       const box = await row.boundingBox()
       assert(box)
@@ -404,6 +489,9 @@ try {
         )
       }
       await expect(q('.tl-members button')).toHaveCount(1)
+      await expect(q('.rp-deskhead strong')).not.toHaveText(first)
+      const nextName = await q('.rp-deskhead strong').innerText()
+      await expect(q('.tl-current')).toHaveAccessibleName(new RegExp(nextName))
       await expect(q('.tl-instruction')).toContainText('連點只算一次')
     } else {
       const upcoming = q('.tl-upcoming button').first()

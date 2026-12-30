@@ -18,6 +18,7 @@ import {
   Link2,
   Maximize,
   Moon,
+  Newspaper,
   Sun,
   SlidersHorizontal,
   CircleHelp,
@@ -54,7 +55,7 @@ import {
   type Drafts,
 } from './FriendResults'
 import TierPublic, { Friends, TierCommunity } from './TierPublic'
-import { Reference, ReportMark } from './Reference'
+import { Reference, ReportMark, ReportRail, openReportSearch } from './Reference'
 import './TierList.css'
 
 type Ratings = Record<string, number>
@@ -117,6 +118,7 @@ type Props = {
     more: () => void
     scale: () => void
   }
+  desktop: boolean
   draft: ReturnType<typeof useTierDraft>
   draftHint?: string
   ratings: Ratings
@@ -492,6 +494,7 @@ export default function TierList({
   period,
   close,
   draft,
+  desktop,
   round,
   draftHint,
 }: Props) {
@@ -564,6 +567,7 @@ export default function TierList({
       ? allGroups
       : allGroups.map((group) => group.filter((m) => batchIds.has(m.id) || m.id === selected))
   const current = media.find((m) => m.id === selected) ?? waiting[0]
+  const paired = !!round && desktop && !!current
   const upcoming = waiting.filter((m) => m !== current).slice(0, 4)
   const earlier = !!current && !batchIds.has(current.id)
   const recap = !!round && !current && count > 0
@@ -979,9 +983,9 @@ export default function TierList({
       )}
       {current && (
         <>
-          <button className="pl-link tl-news" onClick={() => open('news')}>
-            <ReportMark item={current} period={period} />
-            看報導
+          <button className="pl-link tl-news" onClick={paired ? openReportSearch : () => open('news')}>
+            {paired ? <Newspaper size={16} aria-hidden /> : <ReportMark item={current} period={period} />}
+            {paired ? '搜尋報導' : '看報導'}
           </button>
           {editing ? (
             <button className="pl-link tl-clear" onClick={() => place(current.id, undefined, true)}>
@@ -1025,6 +1029,7 @@ export default function TierList({
     <main
       className="tl-play"
       data-live={!!round || undefined}
+      data-paired={paired}
       onPointerDownCapture={guardTap}
       onClickCapture={guardTap}
     >
@@ -1228,7 +1233,7 @@ export default function TierList({
               </button>
             )}
           </div>
-          {waiting.length > 0 && (
+          {!round && waiting.length > 0 && (
             <div className="tl-catalog">
               <h2>
                 待評 <span>{waiting.length}</span>
@@ -1250,6 +1255,7 @@ export default function TierList({
           )}
         </div>
       )}
+      {paired && panel !== 'news' && <ReportRail item={current} period={period} />}
       {moving && active && (
         <div aria-hidden className="tl-ghost" style={{ left: moving.x, top: moving.y }}>
           <Logo media={active} size={54} />
