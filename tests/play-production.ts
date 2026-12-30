@@ -588,6 +588,57 @@ try {
         .click()
       await expect(q(tier ? '.tl-current' : '.slide-card')).toBeVisible()
     }
+    // Previewing an unfinished round and editing a finished one must use
+    // the same poster selection, even with answers left from earlier rounds.
+    await page.goto(origin + '/?preview#/play/scale/udn')
+    await q('.dh-play').click()
+    await rateSet(false)
+    await page.evaluate(() => {
+      location.hash = '#/play/scale/cna,pts'
+    })
+    await expect(q('.dh-deck button')).toHaveCount(2)
+    await q('.dh-play').click()
+    await q('.slide-scale').focus()
+    await page.keyboard.press('1')
+    await page.keyboard.press('Enter')
+    await expect(q('.slide-card strong')).toContainText('公視')
+    await q('.round-tray [aria-label="預覽圖卡"]').click()
+    await expect(q('.sp-preview canvas')).toHaveAccessibleName(/中央/)
+    await expect(q('.sp-preview canvas')).not.toHaveAccessibleName(/聯合/)
+    await q('.sp-sheet .pl-buttons button').last().click()
+    assert.equal(
+      await page.evaluate(() => navigator.clipboard.readText()),
+      'https://lean.comeout.tw/#/play/scale/cna',
+    )
+    await q('.sp-friends summary').click()
+    await expect(q('.friend-copy')).toContainText('複製立場卡 · 1 家')
+    await escape()
+    await expect(q('dialog[open]')).toHaveCount(0)
+    await q('.slide-skip').click()
+    const cumulative = q('.round-scope button').last()
+    const editCna = async () => {
+      await cumulative.click()
+      await expect(q('.round-title')).toContainText('累計立場')
+      await q('.round-edits summary').click()
+      await q('.round-edits .pl-pick').filter({ hasText: '中央' }).click()
+      await expect(q('.slide-card strong')).toContainText('中央')
+    }
+    await editCna()
+    await q('.pl-dock .pl-main').click()
+    await q('.sp-selection summary').click()
+    await q('.sp-selection .pl-pick').filter({ hasText: '聯合' }).click()
+    await q('.sp-done').click()
+    await escape()
+    await q('.pl-dock .pl-back').click()
+    await expect(q('.round-poster canvas')).toBeVisible()
+    await expect(q('.round-poster canvas')).not.toHaveAccessibleName(/聯合/)
+    await checkInvite('scale', ['cna'])
+    await editCna()
+    await q('.slide-actions').getByRole('button', { name: /^(改為略過|略過並移出圖卡)$/ }).click()
+    await expect(q('.round-title')).toContainText('已評 0 家，略過 2 家')
+    await expect(q('.round-edits[open] .pl-pick')).toHaveCount(2)
+    await q('.round-edits button[aria-label^="撤銷"]').click()
+    await expect(q('.slide-card strong')).toContainText('中央')
     // A long round can be reviewed in full without opting into statistics.
     provider = 'google'
     ranked.push('storm', 'tvbs')

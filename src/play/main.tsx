@@ -2,7 +2,7 @@ import './play.css'
 import { nextRound, outletRound, shortNames, surveyURL } from './outletRound'
 import { useSheetBack } from './useSheetBack'
 import { createRoot } from 'react-dom/client'
-import { useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -464,6 +464,13 @@ function Play() {
   const [roundIds, setRoundIds] = useState<string[] | undefined>(() =>
     production && !home ? recommended : undefined,
   )
+  // One list for in-progress previews, final images, invitations and text cards.
+  // Do not carry an earlier answer into a new round without an explicit choice.
+  const posterSelection = useMemo(() => {
+    if (!roundIds || posterScope === 'custom') return selection
+    if (posterScope === 'all') return undefined
+    return roundIds.filter((key) => !selection || selection.includes(key))
+  }, [roundIds, posterScope, selection])
   // Hash-only invitation navigation can reuse an already open document.
   // Keep drafts but drop the previous round and let the new invitation select its mode.
   const [invitation, setInvitation] = useState(() => location.hash)
@@ -560,7 +567,7 @@ function Play() {
   const roundAnswered = batch.filter((m) => typeof answers[m.id] === 'number')
   const seenAll = roundAnswered.length + roundSkipped.length === batch.length
   const tierComplete = batch.every((m) => ranking[m.id] !== undefined || tierDraft.skipped.has(m.id))
-  const allRounds = posterScope === 'all' && answered.length > roundAnswered.length
+  const allRounds = posterScope === 'all' && roundAnswered.length > 0 && answered.length > roundAnswered.length
   const revisingEarlier = allRounds && reviewing
   const editList = allRounds ? answered : batch
   const recap = production && !home && !tier && seenAll && !reviewing && mode === 0
@@ -665,6 +672,8 @@ function Play() {
     setReverted(undefined)
     const before = answers[key]
     if (before === value) return
+    if (allRounds && typeof value !== 'number' && roundAnswered.length === 1 && roundAnswered[0].id === key)
+      setPosterScope('round')
     // Clearing an answer also revokes its inclusion and any pending restore.
     // An explicit choice creates a fresh pool so later undo respects that choice.
     const removedFrom = scope && typeof before === 'number' && typeof value !== 'number' ? scope : undefined
@@ -784,14 +793,14 @@ function Play() {
             ? '略過 ' + skipped.length
             : '0/' + media.length
   const editing = mode === 0 && answers[id] !== undefined && !fillingSkipped
-  const chosen = answered.filter((m) => !selection || selection.includes(m.id)).length
+  const chosen = answered.filter((m) => !posterSelection || posterSelection.includes(m.id)).length
   // Sample the latest distinct answers in the automatically selected poster.
   // Keep the explicit scope message in its place for custom lists.
   const fan = new Set<string>()
   if (mode === 0 && !editing && !selection && logos && chosen) {
     for (let n = history.length - 1; n >= 0 && fan.size < 5; n--) {
       const key = history[n].id
-      if (typeof answers[key] === 'number') fan.add(key)
+      if (typeof answers[key] === 'number' && (!posterSelection || posterSelection.includes(key))) fan.add(key)
     }
   }
   const fixedAll = !!selection && chosen > 0 && chosen === answered.length
@@ -1009,8 +1018,11 @@ function Play() {
   const scaleCard = (round?: string[]) => (
     <ScaleShare
       round={round}
-      activeScope={round ? posterScope : undefined}
-      changeScope={round ? setPosterScope : undefined}
+      changeScope={(next) => {
+        // Choosing the whole round explicitly replaces any narrower list.
+        if (next === 'round') setScope(undefined)
+        setPosterScope(next)
+      }}
       previewOnly={tier}
       initialCard={tier ? undefined : draftCard?.text}
       onCross={setCross}
@@ -1021,8 +1033,9 @@ function Play() {
       remaining={!tier && seenAll ? (revisit ? roundSkipped.length : 0) : undefined}
       previousPool={scope?.pool}
       cleared={scope?.cleared}
-      selection={selection}
+      selection={posterSelection}
       retain={(ids, previous, action) => {
+        if (roundIds) setPosterScope('custom')
         // Toggling a shortcut acknowledges only its own group.
         // Reopening the preview must still offer the other group.
         if (scope && Array.isArray(action)) {
@@ -1132,7 +1145,7 @@ function Play() {
           )}
           answers={answers}
           draft={tierDraft}
-          selection={selection}
+          selection={posterSelection}
           reply={answerFriend}
           ratings={ranking}
           period={period}
@@ -1346,7 +1359,7 @@ function Play() {
               )}
               <button
                 className="pl-link"
-                disabled={first}
+                disabled={!roundAnswered.length}
                 onClick={() => open('result')}
                 aria-label="預覽圖卡"
               >

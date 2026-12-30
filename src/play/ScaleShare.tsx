@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -49,7 +49,6 @@ function volume(n: number) {
 export type PosterScope = 'round' | 'all' | 'custom'
 
 type Props = {
-  activeScope?: PosterScope
   changeScope?: (scope: PosterScope) => void
   onCross?: Drafts['onCross']
   round?: string[]
@@ -94,7 +93,6 @@ function showSection(event: SyntheticEvent<HTMLDetailsElement>) {
 
 export default function ScaleShare({
   onCross,
-  activeScope,
   changeScope,
   round,
   previewOnly,
@@ -186,18 +184,8 @@ export default function ScaleShare({
       if (request === accountRequest.current) setAccountStatus('無法讀取帳號，可直接輸入暱稱。')
     }
   }
-  // A new round never silently adds previous responses to the image or invite.
-  // Respect any narrower manual choice until the reader explicitly expands it.
-  const [localScope, updateScope] = useState<PosterScope>('round')
-  const scope = activeScope ?? localScope
-  const setScope = changeScope ?? updateScope
   const signatureHint = useId()
-  const scoped = useMemo(() => {
-    if (!round || scope === 'custom') return selection
-    if (scope === 'all') return undefined
-    return round.filter((id) => !selection || selection.includes(id))
-  }, [scope, round, selection])
-  const { answered, rows } = shareRows(ratings, scoped)
+  const { answered, rows } = shareRows(ratings, selection)
   // Prefer a short social post for a normal round, with room for the
   // wordmarks on a long list. Any explicit choice takes precedence.
   const dense = !!round && rows.length >= 25
@@ -308,7 +296,7 @@ export default function ScaleShare({
   useLayoutEffect(() => {
     outputId.current++
     setExported(false)
-  }, [ratings, period, scoped, logos, theme, full, format, signature])
+  }, [ratings, period, selection, logos, theme, full, format, signature])
   useLayoutEffect(() => {
     const target = canvas.current
     if (!target) setPreview(undefined)
@@ -334,7 +322,7 @@ export default function ScaleShare({
     return () => {
       active = false
     }
-  }, [ratings, period, scoped, logos, theme, full, format, author])
+  }, [ratings, period, selection, logos, theme, full, format, author])
   function choose(ids: string[], action?: 'restore' | 'auto' | string[]) {
     copyRequest.current++
     showLink(false)
@@ -343,7 +331,6 @@ export default function ScaleShare({
     // Restore can only undo the most recent selection clear. An older,
     // broader selection must never reappear when the last answer is removed.
     if (!ids.length) setSelectedOnly(false)
-    if (round) setScope('custom')
     retain(ids, ids.length ? [] : chosen, action)
     report('')
   }
@@ -525,7 +512,7 @@ export default function ScaleShare({
           >
             <summary
               aria-description={
-                round
+                live
                   ? '選擇圖卡及同題連結的媒體'
                   : selection
                     ? '選媒體，新答不會自動加入圖卡'
@@ -533,7 +520,7 @@ export default function ScaleShare({
               }
             >
               <ListChecks size={18} aria-hidden />
-              {round ? '名單' : selection ? '已固定' : '選媒體'} {rows.length}/{answered.length}
+              {live ? '名單' : selection ? '已固定' : '選媒體'} {rows.length}/{answered.length}
               <ChevronDown size={16} aria-hidden />
             </summary>
             <div className="pl-row sp-pick-actions">
@@ -547,7 +534,7 @@ export default function ScaleShare({
                 </button>
               ) : (
                 <>
-                  {round ? (
+                  {live ? (
                     <button
                       className="pl-link"
                       disabled={selectedOnly}
@@ -640,7 +627,7 @@ export default function ScaleShare({
                     }
                     if (chosen.includes(id)) {
                       choose(chosen.filter((i) => i !== id))
-                      if (!selection && !round) unchecked.current = id
+                      if (!selection && !live) unchecked.current = id
                     } else {
                       const revert = unchecked.current === id && chosen.length + 1 === answered.length
                       choose([...chosen, id], revert ? 'auto' : undefined)
@@ -658,7 +645,7 @@ export default function ScaleShare({
             <button className="pl-btn pl-main sp-done" disabled={!rows.length} onClick={collapseSelection}>
               {!rows.length
                 ? '至少選 1 家'
-                : round
+                : live
                   ? '完成選取'
                   : selection
                     ? '完成選取 · 新答不加入'
@@ -945,23 +932,12 @@ export default function ScaleShare({
         </button>
         {viewer}
         <div className="round-export">
-          {thisRound.length < answered.length && (
+          {changeScope && thisRound.length < answered.length && (
             <div className="pl-themes round-scope" role="group" aria-label="圖卡和同題連結的媒體">
-              <button
-                aria-pressed={!subset}
-                onClick={() => {
-                  if (selection) choose(thisRound.map((m) => m.id))
-                  else setScope('round')
-                }}
-              >
+              <button aria-pressed={!subset} onClick={() => changeScope('round')}>
                 本輪 {thisRound.length} 家
               </button>
-              <button
-                aria-pressed={cumulative}
-                onClick={() => {
-                  setScope('all')
-                }}
-              >
+              <button aria-pressed={cumulative} onClick={() => changeScope('all')}>
                 累計 {answered.length} 家
               </button>
             </div>
