@@ -183,6 +183,10 @@ dialog small {
   justify-items: center;
   padding-block: 16px;
 }
+.play[data-mode='0'],
+.tl-play[data-paired='true'] {
+  --tray: clamp(52px, 7.6svh, 72px);
+}
 .pl-dock {
   padding: 0 0 max(env(safe-area-inset-bottom), 8px);
   background: var(--paper);
@@ -309,7 +313,8 @@ dialog[open]:has(> .pl-news) {
   border-bottom: 1px solid var(--line);
   padding: 6px 3px;
 }
-.pl-pick[aria-pressed='true'] {
+.pl-pick[aria-pressed='true'],
+dialog .pl-pick[aria-current] {
   background: var(--tint);
   color: var(--brand);
 }
@@ -759,14 +764,11 @@ dialog:has([aria-label='搜尋媒體'], .sp-sheet) {
   flex-shrink: 0;
   color: var(--dim);
   min-width: 44px;
-}
-.round-tray .pl-link:disabled { visibility: hidden; }
-.round-tray[data-wide=true] .pl-link { padding-inline: 12px; }
-.round-tray[data-wide=false] .pl-link {
   flex-direction: column;
   gap: 1px;
   font-size: 12px;
 }
+.round-tray .pl-link:disabled { visibility: hidden; }
 .round-strip {
   position: relative;
   display: flex;
@@ -785,7 +787,7 @@ dialog:has([aria-label='搜尋媒體'], .sp-sheet) {
 @media (min-width: 440px) {
   .round-strip { --slots: 7; }
 }
-@media (min-width: 565px) {
+@media (min-width: 565px) and (max-width: 959px), (min-width: 1120px) {
   .round-strip { --slots: 9; }
 }
 .round-strip:has(button:nth-child(6)) button {
@@ -811,92 +813,10 @@ dialog:has([aria-label='搜尋媒體'], .sp-sheet) {
 .round-strip button[data-grade="4"] { box-shadow: inset 0 -4px #008467; }
 .round-strip button[data-grade="skip"] { box-shadow:none; opacity: .55; }
 .round-strip button:focus-visible { outline-offset: -3px; }
-.round-queue {
-  grid-area: 2 / 2 / 4;
-  align-self: center;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--control);
-  border-radius: 24px;
-  padding: clamp(18px, 3vw, 34px);
-}
-.round-queue .pl-row span, .round-title span {
+.round-title span {
   color: var(--dim);
-  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
-.round-queue h2 {
-  margin: 0;
-  font-size: 24px;
-}
-.round-queue progress {
-  appearance: none;
-  background: var(--line);
-  border: 0;
-  border-radius: 8px;
-  width: 100%;
-  margin: 12px 0 18px;
-  height: 5px;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.round-queue progress::-webkit-progress-bar { background: var(--line); }
-.round-queue progress::-webkit-progress-value { background: #00856c; }
-.round-queue progress::-moz-progress-bar { background: #00856c; }
-.round-queue .round-list {
-  border: 0;
-  max-height: none;
-  scroll-snap-type: y proximity;
-}
-.round-queue .round-list:has(button:nth-child(7)) {
-  flex: 1;
-  container-type: size;
-}
-.round-queue:has(.round-list button:nth-child(7)) {
-  height: 100%;
-}
-.round-queue .round-list:has(button:nth-child(7)) .pl-pick {
-  height: calc(100% / 5);
-  padding-block: 4px;
-  scroll-snap-align: start;
-}
-@container (min-height: 414px) {
-  .round-queue .round-list:has(button:nth-child(7)) .pl-pick { height: calc(100% / 6); }
-}
-@container (min-height: 490px) {
-  .round-queue .round-list:has(button:nth-child(7)) .pl-pick { height: calc(100% / 7); }
-}
-@container (min-height: 580px) {
-  .round-queue .round-list:has(button:nth-child(7)) .pl-pick { height: calc(100% / 8); }
-}
-.round-queue .pl-pick {
-  padding: clamp(8px, 2svh, 20px) 10px;
-  border: 0;
-  gap: 12px;
-  border-radius: 12px;
-}
-.round-queue .pl-pick[aria-current] {
-  background: light-dark(#e4f6f2, #163f3b);
-  color: light-dark(#00675e, #7ce5ca);
-}
-.round-queue .pl-pick[aria-current] small:not([data-grade]) { color: inherit; }
-.round-keys {
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-  color: var(--dim);
-  text-align: center;
-}
-.round-keys kbd {
-  padding: 2px 7px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font: inherit;
-  box-shadow: 0 2px var(--line);
-}
-
 .round-title {
   display: flex;
   align-items: baseline;

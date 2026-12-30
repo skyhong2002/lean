@@ -389,12 +389,29 @@ type ReferenceProps = {
   tier?: { level?: number; assign: (level: number) => void }
   current?: Ratings[string]
   answer?: (point: Point) => void
-  inline?: boolean
   returnLabel?: string
   item: Media
   period: string
-  close: () => void
   skip?: () => void
+} & ({ inline: true; close?: never } | { inline?: false; close: () => void })
+
+export function ReportRail({ item, period }: { item: Media; period: string }) {
+  return (
+    <aside className="pl-rail" aria-label={item.name + '的報導'}>
+      <Reference item={item} period={period} inline />
+    </aside>
+  )
+}
+
+// The two games share a single visible report search on wide screens.
+export function openReportSearch() {
+  const panel = document.querySelector<HTMLDetailsElement>('.pl-rail .pl-search-news')
+  if (!panel) return
+  // On first open, onToggle focuses and selects the default query together.
+  // Focusing earlier would let the delayed selection overwrite the first keystroke.
+  if (panel.open) panel.querySelector('input')?.focus()
+  else panel.open = true
+  panel.scrollIntoView({ block: 'nearest' })
 }
 
 export function Reference(props: ReferenceProps) {
@@ -413,7 +430,10 @@ function ReportSheet({
   tier,
 }: ReferenceProps) {
   const { id } = item
-  const { row, eligible, preset, cached, initial: first, state } = useSource(item, period)
+  // Auto-visible reports share the card preview delay, so rapidly passing
+  // outlets do not exhaust the upstream request budget.
+  const { row, eligible, preset, cached, initial: first, state } = useSource(item, period, inline)
+  const [showChannels, setShowChannels] = useState(false)
   const [original] = useState(first)
   const initial = production ? first() : original
   const [search, setSearch] = useState<{
@@ -530,15 +550,59 @@ function ReportSheet({
       )
     }
   }
+  const channels = bundle.channels[id] ?? []
+  const channelLinks = channels.map((channel) => (
+    <div key={channel.youtubeId}>
+      <a
+        className="pl-link"
+        {...external}
+        href={youtubeUrl(channel)}
+        aria-label={channel.title + ' · YouTube'}
+      >
+        {channel.title} <ArrowUpRight size={15} aria-hidden />
+      </a>
+      {channel.id ? (
+        <a
+          className="pl-link"
+          {...external}
+          aria-label={channel.title + ' · 近 28 天影片（有影儀表板）'}
+          href={
+            'https://youtube.observe.tw/videos?' +
+            new URLSearchParams({ channelId: channel.id, from, to })
+          }
+        >
+          近 28 天影片 <ArrowUpRight size={15} aria-hidden />
+        </a>
+      ) : (
+        <small>有影目錄暫查不到此頻道。</small>
+      )}
+      {channel.note && <small>{channel.note}</small>}
+    </div>
+  ))
   return (
     <>
       <div className="pl-news">
         {inline && (
           <div className="rp-deskhead">
-            <Logo media={item} size={27} />
-            <strong>{item.name}</strong> <span>報導</span>
+            <a href={item.url} {...external} aria-label={item.name + '官網'}>
+              <Logo media={item} size={30} />
+              <strong>{item.name}</strong>
+              <ArrowUpRight size={16} aria-hidden />
+            </a>
+            {channels.length > 0 && (
+              <button
+                className="pl-link"
+                aria-expanded={showChannels}
+                onClick={() => setShowChannels(!showChannels)}
+              >
+                YouTube · {channels.length}
+                <span className="pl-sr">個頻道</span>
+                <ChevronDown size={16} aria-hidden />
+              </button>
+            )}
           </div>
         )}
+        {inline && showChannels && <div className="pl-video">{channelLinks}</div>}
         <div className="pl-feed-info">
           <div className="pl-source-note">
             <b>
@@ -739,37 +803,10 @@ function ReportSheet({
         <a className="pl-link" href={'https://tag.observe.tw/media/' + id + '/'} {...external}>
           到新文易數看更多 <ArrowUpRight size={15} />
         </a>
-        {!!bundle.channels[id]?.length && (
+        {!inline && channels.length > 0 && (
           <details className="pl-detail pl-video" onToggle={reveal}>
-            <summary>YouTube · {bundle.channels[id].length} 個頻道</summary>
-            {bundle.channels[id].map((channel) => (
-              <div key={channel.youtubeId}>
-                <a
-                  className="pl-link"
-                  {...external}
-                  href={youtubeUrl(channel)}
-                  aria-label={channel.title + ' · YouTube'}
-                >
-                  {channel.title} <ArrowUpRight size={15} aria-hidden />
-                </a>
-                {channel.id ? (
-                  <a
-                    className="pl-link"
-                    {...external}
-                    aria-label={channel.title + ' · 近 28 天影片（有影儀表板）'}
-                    href={
-                      'https://youtube.observe.tw/videos?' +
-                      new URLSearchParams({ channelId: channel.id, from, to })
-                    }
-                  >
-                    近 28 天影片 <ArrowUpRight size={15} aria-hidden />
-                  </a>
-                ) : (
-                  <small>有影目錄暫查不到此頻道。</small>
-                )}
-                {channel.note && <small>{channel.note}</small>}
-              </div>
-            ))}
+            <summary>YouTube · {channels.length} 個頻道</summary>
+            {channelLinks}
           </details>
         )}
       </div>
