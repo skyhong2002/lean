@@ -7,7 +7,7 @@ import { Logo, matchesMedia, media } from './Logo'
 import { labels as scaleLabels, type Ratings as ScaleRatings } from './scale'
 import { tierColors, tierLabels } from './tierPoster'
 import { useSheetBack } from './useSheetBack'
-import { LiveSubmission, draftRatings } from './LiveSubmission'
+import { LiveSubmission, draftRatings, useLiveSession } from './LiveSubmission'
 import './TierPublic.css'
 
 type Ratings = Record<string, number>
@@ -522,6 +522,7 @@ function CommunityDetails({
   ...props
 }: CommunityProps & { manage?: boolean }) {
   const [open, toggle] = useState(false)
+  const google = useLiveSession().session?.user?.provider === 'google'
   // Only after sign-in do we know which votes are new.
   const count =
     import.meta.env.MODE === 'production-play' && !manage
@@ -542,7 +543,7 @@ function CommunityDetails({
         {count > 0 ? (
           <>
             <ChartColumn size={19} aria-hidden />
-            加入統計
+            {google ? '管理公開評分' : '加入統計'}
             <ChevronDown size={18} aria-hidden />
           </>
         ) : manage && import.meta.env.MODE === 'production-play' ? (

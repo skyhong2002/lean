@@ -46,8 +46,14 @@ try {
     let tierVotes = true
     let showReference = false
     let answers: Record<string, number> = {}
+    const tierAnswers = Object.fromEntries(rows.slice(0, 20).map(({ id }, i) => [id, i % 5]))
     let revision = 0
     const changes: string[] = []
+    const cards = new Map<string, { version: string; savedAt: number; answers: Record<string, number> }>()
+    let privateWrites = 0
+    let privateOnly = false
+    let rejectSave = false
+    let holdSave: Promise<void> | undefined
     let offline = false
     let ranked = [
       'yahoo',
@@ -68,9 +74,10 @@ try {
       const request = route.request()
       const { origin: host, pathname } = new URL(request.url())
       const headers = await request.allHeaders()
+      const cardRoute = /^\/api\/cards\/(scale|tiers)$/.test(pathname)
       if (
         host !== origin ||
-        (request.method() !== 'GET' && pathname !== '/api/live/scale/mine') ||
+        (request.method() !== 'GET' && pathname !== '/api/live/scale/mine' && !cardRoute) ||
         headers['x-lean-receipt']
       ) {
         errors.push('Unexpected request: ' + pathname)
@@ -104,10 +111,41 @@ try {
           json: { [feed]: { articles: [story], fetchedAt: publishedAt } },
         })
       }
+      if (cardRoute) {
+        if (!provider || headers['x-lean-user'] !== provider || !headers.cookie) {
+          errors.push('Invalid private card session: ' + request.method() + ' ' + pathname)
+          return route.fulfill({ status: 401 })
+        }
+        const key = provider + pathname
+        let publication: string | undefined
+        if (request.method() === 'POST') {
+          await holdSave
+          if (rejectSave) return route.fulfill({ status: 503 })
+          const body = request.postDataJSON()
+          const publish = provider === 'google' && !privateOnly
+          assert.deepEqual(Object.keys(body), publish ? ['answers', 'publish'] : ['answers'])
+          assert.ok(Object.keys(body.answers).length)
+          if (publish) {
+            assert.equal(body.publish, LIVE_POLICY)
+            publication = active ? 'included' : 'paused'
+            if (active) {
+              if (pathname.endsWith('/scale')) {
+                answers = { ...answers, ...body.answers }
+                revision++
+              } else Object.assign(tierAnswers, body.answers)
+            }
+          }
+          privateWrites++
+          cards.set(key, { version: String(privateWrites), savedAt: Date.now(), answers: body.answers })
+        } else if (request.method() === 'DELETE') {
+          assert.equal(headers['x-lean-revision'], cards.get(key)?.version)
+          cards.delete(key)
+        }
+        return route.fulfill({ json: { card: cards.get(key) ?? null, publication } })
+      }
       if (pathname === '/api/live/tiers/mine' && provider === 'google') {
         assert.equal(headers['x-lean-user'], 'google')
-        const saved = Object.fromEntries(rows.slice(0, 20).map(({ id }, i) => [id, i % 5]))
-        return route.fulfill({ json: { active, answers: saved, revision: 1 } })
+        return route.fulfill({ json: { active, answers: tierAnswers, revision: 1 } })
       }
       if (pathname === '/api/me')
         return route.fulfill({
@@ -261,6 +299,7 @@ try {
     await q('.dh-mine').click()
     await q('.reader-empty button').click()
     await expect(q('.slide-card strong')).toHaveText(skippedName)
+    assert.equal(privateWrites, 0)
     assert.deepEqual(changes, [])
     provider = null
     await page.goto(origin + '/')
@@ -340,9 +379,11 @@ try {
     await expect(q('.dh-manage [data-scope=scale]')).toBeVisible()
     await expect(q('.live-submission a[href="/auth/google"]')).toBeVisible()
     provider = 'password'
+    const passwordCard = page.waitForResponse(origin + '/api/cards/scale')
     await focus()
     await expect(q('.live-submission')).toContainText('切換目前登入的帳號')
     await expect(q('.live-submit')).toHaveCount(0)
+    assert.equal((await passwordCard).status(), 200)
     provider = 'google'
     await focus()
     await expect(q('.live-risk')).toContainText('第一筆起即時公開')
@@ -449,6 +490,7 @@ try {
     await expect(q('.dh-message')).toContainText('仍可試玩')
     await escape()
     assert.deepEqual(changes, ['POST', 'DELETE'])
+    assert.equal(privateWrites, 0)
     active = true
     failed = true
     await change()
@@ -545,8 +587,11 @@ try {
     await page.goBack()
     await expect(q('.dh-message')).toContainText('還沒有評分')
     await expect(q('.dh-total strong')).toHaveText('0')
+    const beforeComparing: number = privateWrites
     await compare()
     await expect(q('dialog[open] .friend-copy')).toContainText('複製評價卡 · 1 家')
+    await expect(q('.tl-preview canvas')).not.toHaveAttribute('hidden')
+    assert.equal(privateWrites, beforeComparing)
     await page.goBack()
     await expect(q('.tl-current')).toBeVisible()
     await expect(q('dialog[open]')).toHaveCount(0)
@@ -562,8 +607,11 @@ try {
     await expect(q('.round-end .round-list button')).toHaveCount(1)
     await expect(q('.round-poster canvas')).toBeVisible()
     await expect(q('.round-export .pl-buttons')).toBeVisible()
-    await expect(q('.round-tools [data-join] summary')).toContainText('加入統計')
+    await expect(q('.card-save')).toContainText('已儲存並計入公開統計')
+    await expect(q('.round-tools [data-join] summary')).toContainText('管理公開評分')
+    assert.deepEqual({ ...answers }, { pts: 4 })
     await q('.dh-back').click()
+    await expect(q('.dh-total strong')).toHaveText('1')
     await q('.dh-mine').click()
     await q('.dh-current').click()
     await expect(q('.round-poster canvas')).toBeVisible()
@@ -606,7 +654,7 @@ try {
     await expect(q('.dh-ai summary')).toHaveCount(1)
     await expect(q('.dh-dialog')).toHaveCount(0)
     await expect(q('.dh-ai')).toContainText('不計入讀者評分')
-    await expect(q('.dh-total strong')).toHaveText('0')
+    await expect(q('.dh-total strong')).toHaveText('1')
     await q('.dh-ai summary').click()
     await expect(q('.dh-ai')).toContainText('sky-fast')
     await expect(q('.dh-ai strong')).toHaveText('全文 多方並陳')
@@ -638,6 +686,9 @@ try {
       await expect(q('.dh-options button').nth(Number(tier))).toHaveAttribute('aria-pressed', 'true')
       await q('.dh-play').click()
       await rateSet(tier)
+      await expect(q('.card-save')).toContainText('已儲存並計入公開統計')
+      await expect(q('.live-risk, .tp-agree, .live-submit')).toHaveCount(0)
+      assert.equal((tier ? tierAnswers : answers).udn, tier ? 1 : 0)
       await checkInvite(kind, ['udn'])
       await page.evaluate((k) => {
         location.hash = '#/play/' + k + '/cna'
@@ -647,10 +698,13 @@ try {
       await q('.dh-play').click()
       await rateSet(tier)
       await checkInvite(kind, ['cna'])
+      const cardKey = 'google/api/cards/' + (tier ? 'tiers' : 'scale')
+      await expect.poll(() => cards.get(cardKey)?.answers).toEqual({ cna: tier ? 1 : 0 })
       await q('.round-export .pl-themes button').last().click()
       await expect(q('.round-poster canvas')).toBeVisible()
       await expect(q('.round-export .pl-buttons button').last()).toContainText('複製同題連結')
       await checkInvite(kind, ['udn', 'cna'])
+      await expect.poll(() => Object.keys(cards.get(cardKey)!.answers).sort()).toEqual(['cna', 'udn'])
       await expect(q('.round-title')).toContainText('已評 2 家')
       await q('.round-edits > summary').click()
       const earlier = tier
@@ -674,10 +728,13 @@ try {
         await q('.sp-done').click()
         await expect(q('.round-poster canvas')).toBeVisible()
         await checkInvite(kind, ['cna'])
+        await expect.poll(() => cards.get(cardKey)?.answers).toEqual({ cna: 0 })
+        const beforeSignature: number = privateWrites
         await q('.sp-identity button').last().click()
         await q('.sp-author input').fill('署名測試')
         await expect(q('.round-poster canvas')).toHaveAccessibleName(/署名測試/)
         await checkNarrowSignature()
+        assert.equal(privateWrites, beforeSignature)
         await q('.round-share').click()
         await checkInvite(kind, ['cna'])
       } else {
@@ -765,7 +822,8 @@ try {
     await expect(q('.round-edits[open] .pl-pick')).toHaveCount(2)
     await q('.round-edits button[aria-label^="撤銷"]').click()
     await expect(q('.slide-card strong')).toContainText('中央')
-    // A long round can be reviewed in full without opting into statistics.
+    // The result has already been submitted before opening the management panel.
+    answers = {}
     provider = 'google'
     ranked.push('storm', 'tvbs')
     await page.goto(origin + '/?complete#play')
@@ -775,13 +833,41 @@ try {
       await page.keyboard.press('Enter')
       await page.waitForTimeout(280)
     }
+    await expect(q('.card-save')).toContainText('已儲存並計入公開統計')
+    assert.deepEqual(answers, cards.get('google/api/cards/scale')!.answers)
+    const roundSize = await q('.round-list button').count()
+    assert.equal(Object.keys(answers).length, roundSize)
     await q('.round-tools [data-join] > summary').click()
+    await q('.live-sent > details > summary').click()
     await expect(q('.tp-check li')).toHaveCount(5)
     await q('.live-more').click()
-    await expect(q('.tp-check li')).toHaveCount(10)
+    await expect(q('.tp-check li')).toHaveCount(roundSize)
+    await expect(q('.live-risk, .tp-agree, .live-submit')).toHaveCount(0)
+    await q('.live-more').click()
+    await expect(q('.tp-check li')).toHaveCount(5)
+    const submittedWrites = privateWrites
+    await q('.live-withdraw').click()
+    await expect(q('.live-notice')).toContainText('已撤回')
+    await expect(q('.card-save')).toHaveCount(0)
+    assert.deepEqual({ ...answers }, {})
+    await q('.dh-back').click()
+    await expect(q('.dh-total strong')).toHaveText('0')
+    await q('.dh-mine').click()
+    await q('.dh-current').click()
+    await expect(q('.round-poster canvas')).toBeVisible()
+    await q('.round-tools [data-join] > summary').click()
     await expect(q('.live-submit')).toBeDisabled()
-    await q('.live-more').click()
-    await expect(q('.tp-check li')).toHaveCount(5)
+    assert.equal(privateWrites, submittedWrites)
+    assert.deepEqual({ ...answers }, {})
+    privateOnly = true
+    await q('.round-share').click()
+    await q('.sp-selection summary').click()
+    await q('.sp-selection .pl-pick').first().click()
+    await q('.sp-done').click()
+    await expect(q('.card-save')).toContainText('僅自己可見')
+    assert.equal(Object.keys(cards.get('google/api/cards/scale')!.answers).length, roundSize - 1)
+    assert.deepEqual({ ...answers }, {})
+    privateOnly = false
     await q('.dh-back').click()
     await expect(q('.dh-play')).toContainText('10/10')
     assert.ok(await q('.dh-play').evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight <= 54))
@@ -854,6 +940,112 @@ try {
       answers = {}
       await page.setViewportSize({ width, height: 568 })
     }
+    for (const kind of ['scale', 'tier']) {
+      provider = kind === 'scale' ? 'google' : 'password'
+      const key = provider + '/api/cards/' + (kind === 'scale' ? 'scale' : 'tiers')
+      const before: number = privateWrites
+      await page.goto(origin + '/?private#/play/' + kind + '/udn')
+      await q('.dh-play').click()
+      await rateSet(kind === 'tier')
+      await expect(q('.card-save')).toContainText(provider === 'google' ? '已儲存並計入公開統計' : '僅自己可見')
+      assert.deepEqual(cards.get(key)?.answers, { udn: kind === 'scale' ? 0 : 1 })
+      assert.equal(privateWrites, before + 1)
+      await page.goto(origin + '/?restore')
+      await q('.dh-mine').click()
+      if (kind === 'tier') await tierMode.click()
+      await q('.private-card button[aria-expanded]').click()
+      await expect(q('.private-card canvas[role=img]')).toHaveAccessibleName(/聯合/)
+      await focus()
+      assert.equal(privateWrites, before + 1)
+      await q('.private-card button[aria-label="刪除私人圖卡"]').click()
+      await expect(q('.private-card')).toHaveCount(0)
+      assert.ok(!cards.has(key))
+      if (provider === 'google') assert.equal(answers.udn, 0)
+    }
+    provider = 'google'
+    answers = {}
+    // Opening management while a result saves must not offer a second submission.
+    let release!: () => void
+    holdSave = new Promise<void>((resolve) => { release = resolve })
+    await page.goto(origin + '/?pending#/play/scale/udn')
+    await q('.dh-play').click()
+    await rateSet(false)
+    await expect(q('.card-save')).toContainText('正在儲存')
+    await q('.round-tools [data-join] > summary').click()
+    await expect(q('.live-submission')).toContainText('讀取已提交的評分')
+    await expect(q('.live-risk, .tp-agree, .live-submit')).toHaveCount(0)
+    release()
+    holdSave = undefined
+    await expect(q('.card-save')).toContainText('已儲存並計入公開統計')
+    await expect(q('.live-sent > details > summary')).toContainText('已提交 1 家')
+    await expect(q('.live-risk, .tp-agree, .live-submit')).toHaveCount(0)
+    answers = {}
+    active = false
+    await page.goto(origin + '/?paused#/play/scale/udn')
+    await q('.dh-play').click()
+    await rateSet(false)
+    await expect(q('.card-save')).toContainText('已儲存 · 統計暫停收件')
+    assert.deepEqual(answers, {})
+    active = true
+    rejectSave = true
+    await page.goto(origin + '/?write-failure#/play/scale/udn')
+    await q('.dh-play').click()
+    await rateSet(false)
+    await expect(q('.card-save')).toContainText('未能確認儲存')
+    await expect(q('.round-export').getByRole('button', { name: '下載圖片' })).toBeEnabled()
+    rejectSave = false
+    provider = null
+    const guestWrites = privateWrites
+    await page.goto(origin + '/?guest#/play/scale/udn')
+    await q('.dh-play').click()
+    await rateSet(false)
+    provider = 'google'
+    await focus()
+    await q('.round-tools [data-join] > summary').click()
+    await expect(q('.live-risk')).toBeVisible()
+    assert.equal(privateWrites, guestWrites)
+    // Returning to a guest result after signing in is not a new generation.
+    for (const kind of ['scale', 'tier']) {
+      provider = null
+      await page.goto(origin + '/?guest-return-' + kind + '#/play/' + kind + '/udn')
+      await q('.dh-play').click()
+      await rateSet(kind === 'tier')
+      if (kind === 'tier') {
+        await page.evaluate(() => { location.hash = '#/play/tier/cna' })
+        await expect(q('.dh-deck button')).toHaveAccessibleName(/中央/)
+        await q('.dh-play').click()
+        await rateSet(true)
+        await q('.tl-scope button').last().click()
+        await expect(q('.round-poster canvas')).toHaveAccessibleName(/聯合/)
+      }
+      await expect(q('.round-title')).toContainText('重整會清除草稿')
+      await page.getByRole('button', { name: '回首頁看統計' }).click()
+      provider = 'google'
+      await focus()
+      await q('.dh-mine').click()
+      await expect(q('.reader-profile')).toBeVisible()
+      await q('.dh-current').click()
+      await expect(q('.round-poster canvas')).toBeVisible()
+      await q('.round-tools [data-join] > summary').click()
+      await expect(q('.live-identity')).toBeVisible()
+      assert.equal(privateWrites, guestWrites)
+      if (kind === 'tier') await expect(q('.round-title')).toContainText('累計評價')
+    }
+    // The recap mounts behind the comparison when the last missing answer is filled.
+    await page.goto(origin + '/?hidden#/play/scale/udn')
+    await q('.dh-play').click()
+    await q('.pl-compare').click()
+    await q('#sp-pasted').fill('Lean · 我眼中的媒體 · 五段量尺 · 1 家\n聯合新聞網　明顯偏綠')
+    await q('.friend-first .rp-answer button').first().click()
+    await expect(q('.round-poster canvas')).toBeVisible()
+    await expect(q('dialog[open] .friend-result')).toBeVisible()
+    await expect(q('.card-save')).toHaveCount(0)
+    assert.equal(privateWrites, guestWrites)
+    await escape()
+    await expect(q('.card-save')).toContainText('已儲存並計入公開統計')
+    assert.equal(privateWrites, guestWrites + 1)
+    assert.deepEqual({ ...answers }, { udn: 0 })
+    answers = {}
     provider = null
     ranked = []
     await page.goto(origin + '/?no-ranking#tier')
@@ -879,7 +1071,7 @@ try {
     await expect(q('.reader-empty button')).toHaveCount(0)
     await tierMode.click()
     await expect(q('.live-withdraw')).toBeVisible()
-    assert.deepEqual(changes, ['POST', 'DELETE'])
+    assert.deepEqual(changes, ['POST', 'DELETE', 'DELETE'])
     assert.deepEqual(errors, [])
     console.log(width, '首頁、兩種統計、直接作答、已存圖卡、返回與斷線撤回入口通過')
     if (mobile) console.log(width, '完整分級圖、統計刷新不中斷分享、換署名取消舊圖分享通過')

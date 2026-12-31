@@ -8,11 +8,13 @@
 
 伺服器需設定 `LEAN_MEDIA_ORIGIN=https://tag.observe.tw`、正確的 `LEAN_ORIGIN` 和既有資料目錄與金鑰。首頁從 `/api/play` 取得即時目錄。兩種玩法的精選名單都取[正常新聞 2026 年 10 月調查](https://square.news/methodology)與網站雷達台灣新聞流量前 30 名的交集，按流量排序，不遞補、不套用調查分數。沒有排行時仍可從完整目錄自選。配圖和報導按需向同源 API 讀取。雙側占比可設定 `LEAN_TRAFFIC_FILE` 指向非公開檔案，排程每日以同一路徑執行 `node server/liveTraffic.ts`，缺值或月份不符時不代填。
 
-新版採兩種獨立的五級單選。訪客可以試玩、比對與製圖。主 API 須設定 Google Web 登入，另以 `LEAN_SCALE=1` 與 `LEAN_TIERS=1` 分別開放兩種玩法的自願提交。關閉收件後仍可查詢與撤回。新統計沒有發佈佇列、樣本門檻或人工核准。舊的 `manage.ts` 指令不控制新統計。
+新版採兩種獨立的五級單選。訪客可以試玩、比對與製圖。主 API 須設定 Google Web 登入，另以 `LEAN_SCALE=1` 與 `LEAN_TIERS=1` 分別開放兩種玩法的即時統計收件。關閉收件後仍可查詢與撤回。新統計沒有發佈佇列、樣本門檻或人工核准。舊的 `manage.ts` 指令不控制新統計。
 
+- 登入後製圖成功即將圖上的評分存至 `/api/cards/scale` 或 `/api/cards/tiers`。GET 讀取最近一張，POST 傳送 `answers`，DELETE 帶 `X-Lean-Revision` 刪除指定版本。使用 `X-Lean-User` 核對登入帳號。每種玩法保留一張私人圖卡，最多 90 天。
+- Google 登入者的製圖請求一併帶 `publish: "live-v1"`，只將圖上的評分加入即時統計。回應的 `publication` 分為 `included`、`paused` 和 `failed`。暫停收件或名單無法核對時，仍保存私人圖卡。沒有 `publish` 的請求只存私人圖卡。訪客製圖不寫入，登入、檢視已存圖卡和朋友比對都不會補送。
 - `GET /api/live/scale`、`GET /api/live/tiers` 只讀取各家五個選項的筆數及收件狀態，不帶身分。每一筆即時生效，首頁前景每五秒更新，同頁提交及撤回立即重查。總筆數可包含同一帳號評的多家媒體。服務失敗時顯示未知，僅成功讀到空分布時顯示零。
-- 同一路徑加 `/mine` 限 Google 登入且 `X-Lean-User` 與工作階段一致。GET 查本人評分及版本，POST 帶 `policy`、`consent: true`、`revision` 和有變動的 `answers`，DELETE 帶 `X-Lean-Revision` 撤回該玩法全部。送件與撤回限同源。版本衝突須重讀並重新確認。
-- 讀者需同意第一筆就公開彙總且小樣本可能暴露選擇。同一帳號、玩法、媒體只計最新一票，逐家保存最多 90 天。舊回覆不合併。詳見[隱私設計](../../docs/privacy.md)。
+- 同一路徑加 `/mine` 限 Google 登入且 `X-Lean-User` 與工作階段一致。GET 查本人評分及版本，手動提交的 POST 帶 `policy`、`consent: true`、`revision` 和有變動的 `answers`，DELETE 帶 `X-Lean-Revision` 撤回該玩法全部。送件與撤回限同源。版本衝突須重讀並重新確認。
+- 第一筆即公開彙總。同一帳號、玩法、媒體只計最新一票，逐家保存最多 90 天。舊回覆不合併。詳見[隱私設計](../../docs/privacy.md)。
 - [介面和架構比較](REVIEW.md)列出導覽、撤回、測試和轉換限制。
 
 正式評選頁在視窗至少 960 × 600 像素時並排顯示。兩種玩法都把手機版的題卡、評選和進度留在左欄，右欄跟著目前媒體顯示報導。按「搜尋報導」可直接輸入關鍵字，點媒體名可開官網，有對應頻道時可展開 YouTube 連結。較小視窗仍由「看報導」開啟面板。兩種版面都可用「找媒體」查看本輪或完整目錄。

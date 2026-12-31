@@ -13,8 +13,17 @@ import { SubmissionError } from './submissions.ts'
 
 const lifetime = LIVE_DAYS * 86_400_000
 const media = new Set(ALL_MEDIA.map((item) => item.id))
-type Votes = Record<string, { value: number; submittedAt: number }>
+type VoteSource = 'manual' | 'card'
+type Votes = Record<string, { value: number; submittedAt: number; source?: VoteSource }>
 type Row = Record<string, SQLOutputValue>
+
+export function validRatings(answers: unknown): answers is Record<string, number> {
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return false
+  const rows = Object.entries(answers)
+  return rows.length > 0 && rows.every(
+    ([id, value]) => media.has(id) && Number.isInteger(value) && value >= 0 && value <= 4,
+  )
+}
 
 export function validateLive(body: Record<string, unknown>): asserts body is LiveSubmission {
   const { policy, consent, answers, revision } = body
@@ -25,19 +34,13 @@ export function validateLive(body: Record<string, unknown>): asserts body is Liv
     typeof revision !== 'number' ||
     !Number.isSafeInteger(revision) ||
     revision < 0 ||
-    !answers ||
-    typeof answers !== 'object' ||
-    Array.isArray(answers) ||
-    !Object.keys(answers).length ||
-    Object.entries(answers).some(
-      ([id, value]) => !media.has(id) || !Number.isInteger(value) || value < 0 || value > 4,
-    )
+    !validRatings(answers)
   )
     throw new SubmissionError(400, '請確認提交內容及即時公開的同意條款。')
 }
 
-// Only explicit submissions under the new policy enter this table. A single
-// encrypted record per account and game also hides which outlets were rated.
+// Generated cards and manual submissions share one encrypted record per
+// account and game. Pre-existing votes have no source field.
 export function liveVotes(db: DatabaseSync, key: Buffer, enabled: Record<LiveKind, boolean>) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS live_votes (
@@ -119,6 +122,7 @@ export function liveVotes(db: DatabaseSync, key: Buffer, enabled: Record<LiveKin
     kind: LiveKind,
     revision: number,
     answers?: LiveSubmission['answers'],
+    source: VoteSource = 'manual',
   ): LiveMine {
     return transaction(() => {
       const row = find.get(user, kind)
@@ -131,9 +135,14 @@ export function liveVotes(db: DatabaseSync, key: Buffer, enabled: Record<LiveKin
         if (row && row.policy !== LIVE_POLICY)
           throw new SubmissionError(409, '請先撤回舊版評分，再重新提交。')
         Object.assign(votes, valid(row, now))
+        let changed = false
         for (const [id, value] of Object.entries(answers)) {
-          if (votes[id]?.value !== value) votes[id] = { value, submittedAt: now }
+          if (votes[id]?.value === value) continue
+          votes[id] = { value, submittedAt: now, source }
+          changed = true
         }
+        // Reopening the same result must not invalidate a withdrawal or renew its votes.
+        if (!changed) return mine(user, kind)
         // Once cleanup removes the row, start a new revision range. An old
         // tab must not be able to withdraw or overwrite the next ballot.
         store(user, kind, LIVE_POLICY, row ? revision + 1 : now, votes)

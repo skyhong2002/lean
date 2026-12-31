@@ -40,6 +40,7 @@ import { drawTierHeading, tierLabels, tierColors, tierGroups, tierPoster, tierTh
 import { invitation, paleMarks, posterAuthor } from './scalePoster'
 import { SignatureStrip, usePosterViewer } from './PosterViewer'
 import { useSheetBack } from './useSheetBack'
+import { GuestDraftHint, useCardSave } from './PrivateCard'
 import { pickerKey, focusPicker, type Ratings as ScaleRatings } from './scale'
 import {
   CompareReturn,
@@ -66,6 +67,8 @@ export function useTierDraft() {
   const [message, announce] = useState('')
   const [history, record] = useState<Step[]>([])
   const [ratings, change] = useState<Ratings>({})
+  // Returning from home must reopen the same card, even after signing in.
+  const [cumulativeRound, showCumulative] = useState<string>()
   function place(id: string, level?: number, clear = false) {
     const next = { ...ratings }
     const omitted = new Set(skipped)
@@ -95,6 +98,8 @@ export function useTierDraft() {
     record,
     ratings,
     change,
+    cumulativeRound,
+    showCumulative,
     place,
     friend,
     holdFriend,
@@ -185,7 +190,8 @@ export function TierPreview({
   const [theme, setTheme] = useState(tierTheme)
   const [signature, sign] = useState<string | null>(null)
   const author = posterAuthor(signature ?? '')
-  const [poster, setPoster] = useState<Awaited<ReturnType<typeof tierPoster>>>()
+  const [poster, setPoster] = useState<Awaited<ReturnType<typeof tierPoster>> & { answers: Record<string, number> }>()
+  const save = useCardSave('tiers', ratings)
   const [file, setFile] = useState<File>()
   const [nativeShare, offerShare] = useState(false)
   const currentFile = useRef<File>(null)
@@ -211,7 +217,7 @@ export function TierPreview({
     if (!Object.keys(visible).length) return
     void tierPoster(bundle.rows, visible, theme)
       .then((image) => {
-        if (active) setPoster(image)
+        if (active) setPoster({ ...image, answers: Object.fromEntries(outlets.map(({ id }) => [id, visible[id]])) })
       })
       .catch(() => {
         if (active) report('無法匯出，請再試一次。')
@@ -253,6 +259,9 @@ export function TierPreview({
       currentFile.current = null
     }
   }, [poster, theme, author])
+  useLayoutEffect(() => {
+    if (poster && !comparing) save.generated(poster.answers)
+  }, [poster, comparing])
   function download() {
     try {
       const link = document.createElement('a')
@@ -396,6 +405,7 @@ export function TierPreview({
               ? (author ? '署名' : '匿名') + '圖卡 · 包含已評的 ' + outlets.length + ' 家'
               : '產生圖卡中…'))}
       </small>
+      {poster && save.status}
       {invite && manual && (
         <input readOnly aria-label="邀請連結" value={invite} onFocus={(event) => event.target.select()} />
       )}
@@ -508,7 +518,7 @@ export default function TierList({
   const [all, expand] = useState(false)
   // Keep a deliberate cumulative selection through a correction, but never
   // carry it over to a different set of outlets in the next round.
-  const [cumulativeRound, showCumulative] = useState<string>()
+  const { cumulativeRound, showCumulative } = draft
   const [preview, setPreview] = useState<number>()
   const [moving, move] = useState<{ id: string; x: number; y: number; over?: number }>()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -1086,7 +1096,7 @@ export default function TierList({
             </h1>
             <span>
               {progress}
-              {(cumulative || !omitted.length) && ' · 重整會清除草稿'}
+              {(cumulative || !omitted.length) && <GuestDraftHint />}
             </span>
           </div>
           <TierPreview ratings={ratings} batch={batch} inline comparing={comparing} scope={scope} />

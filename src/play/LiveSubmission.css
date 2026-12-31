@@ -329,3 +329,21 @@ dialog .live-submission :is(.live-notice, .pl-btn, summary, input, button) {
   margin-top: 16px;
   padding-block: 12px;
 }
+
+.sp-status.card-save:not(:empty) {
+  display: block;
+  margin-block: 6px;
+  text-align: center;
+  line-height: 1.5;
+}
+.private-card > .pl-row {
+  justify-content: space-between;
+  gap: 4px;
+}
+.private-card .pl-link {
+  min-height: 44px;
+}
+.private-card button[aria-label="刪除私人圖卡"] {
+  min-width: 44px;
+  color: var(--dim);
+}
