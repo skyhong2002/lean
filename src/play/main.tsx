@@ -46,6 +46,8 @@ import TierList, { TierPreview, useTierDraft } from './TierList'
 import './Report.css'
 import { LiveHome, MissingDeck } from './LiveHome'
 import { LiveAccount } from './LiveAccount'
+import { LiveSessionProvider } from './LiveSubmission'
+import { GuestDraftHint } from './PrivateCard'
 import { ScalePublic, TierCommunity } from './TierPublic'
 
 const production = import.meta.env.MODE === 'production-play'
@@ -616,6 +618,7 @@ function Play() {
       const batchIds = outletRound(roster, key, ids ?? recommended)
       if (!batchIds.length) return
       setPosterScope('round')
+      tierDraft.showCumulative(undefined)
       setRoundIds(batchIds)
       const target = key && batchIds.includes(key) ? key : undefined
       tierDraft.select(toTier ? target : undefined)
@@ -994,6 +997,7 @@ function Play() {
         }
         if (target !== '立場') {
           tierDraft.change({})
+          tierDraft.showCumulative(undefined)
           tierDraft.select(undefined)
           tierDraft.record([])
           tierDraft.skip(new Set())
@@ -1007,7 +1011,8 @@ function Play() {
     <>
       <p>
         立場已填 {answered.length} 家，略過 {skipped.length} 家。從夯到拉已評 {Object.keys(ranking).length}{' '}
-        家。草稿只留在本頁，不自動上傳。重整或關閉就會清除。
+        家。重整或關閉會清除草稿。
+        {production && '登入後製圖會自動儲存圖上的評分。使用 Google 登入時，評分也會計入公開統計。清除草稿不會刪除圖卡或撤回評分。'}
       </p>
       {(draftCard || tierDraft.friend) && (
         <p>
@@ -1022,13 +1027,14 @@ function Play() {
         邀請連結不含答案和署名。
       </p>
       {production && <LiveAccount />}
-      {location.protocol === 'https:' && <p>已自願提交的觀察或評價須另外撤回。</p>}
+      {!production && location.protocol === 'https:' && <p>已自願提交的觀察或評價須另外撤回。</p>}
     </>
   )
 
   const scaleCard = (round?: string[]) => (
     <ScaleShare
       round={round}
+      covered={!!round && !!panel}
       changeScope={(next) => {
         // Choosing the whole round explicitly replaces any narrower list.
         if (next === 'round') setScope(undefined)
@@ -1266,7 +1272,7 @@ function Play() {
               已評 {allRounds ? answered.length : roundAnswered.length} 家
               {!allRounds && roundSkipped.length
                 ? '，略過 ' + roundSkipped.length + ' 家'
-                : ' · 重整會清除草稿'}
+                : <GuestDraftHint />}
             </span>
           </div>
           {roundAnswered.length > 0 && scaleCard(roundIds)}
@@ -1732,4 +1738,5 @@ function Play() {
     </main>
   )
 }
-createRoot(document.getElementById('root')!).render(media.length ? <Play /> : <MissingDeck />)
+const app = media.length ? <Play /> : <MissingDeck />
+createRoot(document.getElementById('root')!).render(production ? <LiveSessionProvider>{app}</LiveSessionProvider> : app)

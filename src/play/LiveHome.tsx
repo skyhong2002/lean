@@ -26,6 +26,7 @@ import { outsideSheet } from './FriendResults'
 import { playInvite } from './roundInvite'
 import { readRound } from '../round'
 import { LiveAccount, LiveProfile } from './LiveAccount'
+import { PrivateCard } from './PrivateCard'
 import { LiveReview, SavedEditor, useLiveSession, type SavedRatings } from './LiveSubmission'
 import ScaleShare from './ScaleShare'
 import { TierPreview } from './TierList'
@@ -167,7 +168,7 @@ function Management({
   return (
     <div className="dh-manage">
       {user && <LiveProfile user={user} />}
-      {signedIn && <ModeSwitch managing tier={tier} choose={choose} />}
+      {user && <ModeSwitch managing tier={tier} choose={choose} />}
       {play && current?.(tier) && (
         <button className="pl-btn dh-current" onClick={() => play(tier)}>
           <Images size={18} aria-hidden /> 本輪圖卡 · {tier ? '從夯到拉' : '媒體立場'}
@@ -176,6 +177,7 @@ function Management({
       )}
       <div className="tp-community pl-detail" data-scope={scope}>
         <SavedEditor value={AccountPoster}>
+          {user && <PrivateCard key={user.id + scope} kind={tier ? 'tiers' : 'scale'} owner={user.id} />}
           <LiveReview
             auth={auth}
             kind={tier ? 'tiers' : 'scale'}
@@ -508,11 +510,15 @@ function Guide({ manage, sources }: { manage: () => void; sources: () => void })
       </p>
       <h3>隱私與撤回</h3>
       <p>
-        匿名試玩和產生圖卡都不會送出評分。提交須以 Google 登入並另行同意，評分會連結帳號，最多保存 {LIVE_DAYS}{' '}
-        天。公開圖表不列姓名，從第一筆就能看到統計，人少時仍可能從變化推知你的選擇。
+        訪客製圖不儲存。登入後製圖會自動儲存圖上的評分，每種玩法保留最近一張，最多 {LIVE_DAYS} 天。
+        只有自己能查看或刪除圖卡。署名和圖片檔不會上傳。
       </p>
       <p>
-        關閉或重整會清除草稿。登入後可從「我的圖卡」用仍在保存期內的評分重新製圖，或撤回各玩法的全部評分。撤回立即移除評分。防止舊分頁覆寫的版本紀錄不含選項，最晚在原保留期限屆滿時移除。已分享的副本無法收回。舊版匿名回答請用原瀏覽器另行撤回。
+        使用 Google 登入時，製圖也會把圖上的評分計入公開統計。評分連結帳號，最多保存 {LIVE_DAYS}{' '}
+        天。圖表不列姓名，從第一筆就能看到統計，人少時仍可能從變化推知你的選擇。
+      </p>
+      <p>
+        關閉或重整會清除草稿。可在「我的圖卡」重新製圖或撤回各玩法的全部評分。刪除圖卡不會撤回統計，撤回也不會刪除圖卡。已分享的副本無法收回。舊版匿名回答請用原瀏覽器另行撤回。
       </p>
       <button className="pl-btn" onClick={manage}>
         我的提交與撤回 <ArrowRight size={15} />

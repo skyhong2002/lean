@@ -34,6 +34,7 @@ import { spectrum, percentText, trafficBands } from './posterTraffic'
 import './ScaleShare.css'
 import { SignatureStrip, usePosterViewer } from './PosterViewer'
 import { useSheetBack } from './useSheetBack'
+import { useCardSave } from './PrivateCard'
 
 const live = import.meta.env.MODE === 'production-play'
 
@@ -49,6 +50,7 @@ function volume(n: number) {
 export type PosterScope = 'round' | 'all' | 'custom'
 
 type Props = {
+  covered?: boolean
   changeScope?: (scope: PosterScope) => void
   onCross?: Drafts['onCross']
   round?: string[]
@@ -92,6 +94,7 @@ function showSection(event: SyntheticEvent<HTMLDetailsElement>) {
 }
 
 export default function ScaleShare({
+  covered,
   onCross,
   changeScope,
   round,
@@ -239,6 +242,7 @@ export default function ScaleShare({
   const version = JSON.stringify([text, logos, theme, format, chosen.map((id) => full.has(id)), author])
   const outputId = useRef(0)
   const [exported, setExported] = useState(false)
+  const save = useCardSave('scale', ratings)
   const visible = preview?.text === text && preview.author === author && !error
   const ready = visible && preview.version === version
   const stats = spectrum(rows, bundle.traffic)
@@ -323,6 +327,11 @@ export default function ScaleShare({
       active = false
     }
   }, [ratings, period, selection, logos, theme, full, format, author])
+  useLayoutEffect(() => {
+    // Opening comparison also prepares a hidden preview. Save only a shown card.
+    if (ready && !covered && !comparing && !friends.current?.open)
+      save.generated(Object.fromEntries(rows.map(({ id, point }) => [id, point])))
+  }, [ready, preview, comparing, covered])
   function choose(ids: string[], action?: 'restore' | 'auto' | string[]) {
     copyRequest.current++
     showLink(false)
@@ -482,6 +491,7 @@ export default function ScaleShare({
       <div className={live && status.startsWith('已複製') ? 'pl-sr' : 'sp-status'} role="status">
         {status}
       </div>
+      {ready && save.status}
       {manualLink && (
         <input readOnly aria-label="邀請連結" value={inviteUrl} onFocus={(e) => e.target.select()} />
       )}

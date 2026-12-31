@@ -5,7 +5,8 @@ import { liveCoverage } from './liveCoverage.ts'
 import { reportPhoto, withThumbnails } from './livePhotos.ts'
 import { playDirectory } from './playDirectory.ts'
 import { liveReference } from './liveReference.ts'
-import { liveVotes, validateLive } from './liveVotes.ts'
+import { liveVotes, validateLive, validRatings } from './liveVotes.ts'
+import { LIVE_DAYS, LIVE_POLICY, type LiveKind } from '../src/liveContract.ts'
 import { SubmissionError } from './submissions.ts'
 import { createServer, type IncomingMessage } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
@@ -71,6 +72,13 @@ export function createApp(config: Config) {
     'CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL)',
     'CREATE TABLE IF NOT EXISTS history (id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE CASCADE, created TEXT NOT NULL, payload BLOB NOT NULL)',
     'CREATE INDEX IF NOT EXISTS history_owner ON history(user_id, created)',
+    `CREATE TABLE IF NOT EXISTS private_cards (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('scale','tiers')),
+      version TEXT NOT NULL, saved_at INTEGER NOT NULL, payload BLOB NOT NULL,
+      PRIMARY KEY (user_id,kind)
+    ) WITHOUT ROWID`,
+    'CREATE INDEX IF NOT EXISTS private_cards_saved ON private_cards(saved_at)',
     'CREATE TABLE IF NOT EXISTS flows (binding TEXT PRIMARY KEY, nonce TEXT, verifier TEXT, expires INTEGER NOT NULL)',
   ].join(';\n'))
   // A wrong key must fail before the process can accept new records.
@@ -88,6 +96,7 @@ export function createApp(config: Config) {
     throw Error('Cannot verify the answer encryption key for this database')
   }
   const until = (seconds: number) => Date.now() + seconds * 1000
+  const cardCutoff = () => Date.now() - LIVE_DAYS * 86_400_000
   const limits = new Map<string, { count: number; expires: number }>()
   function throttle(k: string, max: number) {
     const bucket = limits.get(k)
@@ -112,6 +121,7 @@ export function createApp(config: Config) {
     tiers.cleanup()
     scale.cleanup()
     live.cleanup()
+    db.prepare('DELETE FROM private_cards WHERE saved_at<=?').run(cardCutoff())
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now())
     db.prepare('DELETE FROM flows WHERE expires<=?').run(Date.now())
     for (const [k,b] of limits) if (b.expires <= Date.now()) limits.delete(k)
@@ -159,10 +169,11 @@ export function createApp(config: Config) {
       const get = req.method === 'GET'
       const post = req.method === 'POST'
       const liveRoute = /^\/api\/live\/(scale|tiers)(\/mine)?$/.exec(path)
+      const cardKind = /^\/api\/cards\/(scale|tiers)$/.exec(path)?.[1] as LiveKind | undefined
       const kind = liveRoute?.[1] === 'scale' ? 'scale' : 'tiers'
-      const deleting = req.method === 'DELETE' && liveRoute?.[2] === '/mine'
+      const deleting = req.method === 'DELETE' && (liveRoute?.[2] === '/mine' || !!cardKind)
       if (!get && !post && !deleting) throw new Failure(405, '不支援此操作。')
-      if ((!get || (liveRoute && req.headers.origin !== undefined)) && req.headers.origin !== origin)
+      if ((!get || ((liveRoute || cardKind) && req.headers.origin !== undefined)) && req.headers.origin !== origin)
         throw new Failure(403, '請回到本站操作。')
       if (liveRoute && !liveRoute[2]) {
         if (!get) throw new Failure(405,'不支援此操作。')
@@ -301,6 +312,66 @@ export function createApp(config: Config) {
       if (get && path === '/api/me') return send({user,google:Boolean(google),media:Boolean(config.mediaOrigin)})
       if (!user || user.id !== req.headers['x-lean-user']) throw new Failure(401,'登入狀態已改變，請重新登入。')
       const id = String(user.id)
+      // Both submission paths use the same account, catalog and revision checks.
+      async function publish(game: LiveKind, answers: Record<string,number>, revision: number, cardVersion?: string) {
+        if (!live.active(game)) throw new Failure(403,'目前暫停收件。')
+        if (directorySource) {
+          const {media} = await currentDirectory(true)
+          if (findSession()?.user_id !== id) throw new Failure(401,'登入狀態已改變，請重新登入。')
+          if (Object.keys(answers).some(key => !media.some(item=>item.id===key)))
+            throw new Failure(400,'媒體名單已更新，請重新核對。')
+        }
+        if (cardVersion && !db.prepare('SELECT 1 FROM private_cards WHERE user_id=? AND kind=? AND version=?')
+          .get(id,game,cardVersion)) throw new Failure(409,'圖卡已變更。')
+        return live.write(id,game,revision,answers,cardVersion ? 'card' : 'manual')
+      }
+      if (cardKind) {
+        if (!get) throttle('write:' + id, 250)
+        if (deleting) {
+          const version = req.headers['x-lean-revision']
+          if (typeof version !== 'string' ||
+              !db.prepare('DELETE FROM private_cards WHERE user_id=? AND kind=? AND version=?').run(id,cardKind,version).changes)
+            throw new Failure(409,'圖卡已變更，請重新開啟「我的圖卡」。')
+          return send({card:null})
+        }
+        const row = db.prepare('SELECT version,saved_at,payload FROM private_cards WHERE user_id=? AND kind=? AND saved_at>?')
+          .get(id,cardKind,cardCutoff())
+        const binding = (version: string) => ['card',id,cardKind,version].join(':')
+        let card = row ? {
+          version: String(row.version), savedAt: Number(row.saved_at),
+          answers: open(key,binding(String(row.version)),row.payload as Uint8Array),
+        } : null
+        if (get) return send({card})
+        const { answers } = body
+        const include = body.publish === LIVE_POLICY
+        if (Object.keys(body).length !== (include ? 2 : 1) || !validRatings(answers))
+          throw new Failure(400,'請檢查圖卡評分。')
+        if (include && user.provider !== 'google') throw new Failure(403,'請使用 Google 帳號登入。')
+        const previous = card?.answers
+        if (!card || Object.keys(answers).length !== Object.keys(previous).length ||
+            Object.entries(answers).some(([media,value]) => previous[media] !== value)) {
+          const version = randomUUID()
+          const savedAt = Date.now()
+          db.prepare(`INSERT INTO private_cards(user_id,kind,version,saved_at,payload) VALUES(?,?,?,?,?)
+            ON CONFLICT(user_id,kind) DO UPDATE SET version=excluded.version,saved_at=excluded.saved_at,payload=excluded.payload`)
+            .run(id,cardKind,version,savedAt,seal(key,binding(version),answers))
+          card = {version,savedAt,answers}
+        }
+        // A private-only client never opts into statistics. Keep the snapshot
+        // available even when the live catalog or submissions are unavailable.
+        if (!include) return send({card})
+        if (!live.active(cardKind)) return send({card,publication:'paused'})
+        try {
+          throttle('live:submit:' + id,60)
+          await publish(cardKind,answers,live.mine(id,cardKind).revision,card.version)
+          return send({card,publication:'included'})
+        } catch (error) {
+          if (findSession()?.user_id !== id) throw new Failure(401,'登入狀態已改變，請重新登入。')
+          if (!(error instanceof Failure || error instanceof SubmissionError)) throw error
+          if (error.status === 409) throw error
+          return send({card,publication:'failed'})
+        }
+      }
       if (liveRoute) {
         if (user.provider !== 'google') throw new Failure(403,'請使用 Google 帳號登入。')
         if (get) return send(live.mine(id,kind))
@@ -313,15 +384,7 @@ export function createApp(config: Config) {
         }
         throttle('live:submit:' + id,60)
         validateLive(body)
-        if (!live.active(kind)) throw new Failure(403,'目前暫停收件。')
-        if (directorySource) {
-          const {media} = await currentDirectory(true)
-          // A logout during the async lookup must cancel the pending write.
-          if (findSession()?.user_id !== id) throw new Failure(401,'登入狀態已改變，請重新登入。')
-          if (Object.keys(body.answers).some(key => !media.some(item=>item.id===key)))
-            throw new Failure(400,'媒體名單已更新，請重新核對。')
-        }
-        return send(live.write(id,kind,body.revision,body.answers))
+        return send(await publish(kind,body.answers,body.revision))
       }
       if (post) throttle('write:' + id, 250)
       if (post && path === '/api/profile') {

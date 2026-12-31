@@ -21,7 +21,7 @@ import './LiveSubmission.css'
 
 // Sign-in happens in another tab. Refresh identity without navigating away from
 // an anonymous draft, and never keep account-bound consent across a tab switch.
-export function useLiveSession() {
+function useSessionState() {
   const [session, setSession] = useState<Session>()
   const [failed, fail] = useState(false)
   const [attempt, refresh] = useState(0)
@@ -70,7 +70,28 @@ export function useLiveSession() {
   return { session, failed, retry }
 }
 
+const LiveSession = createContext<ReturnType<typeof useSessionState>>({
+  session: undefined, failed: false, retry: () => {},
+})
+
+export function LiveSessionProvider({ children }: { children: ReactNode }) {
+  const state = useSessionState()
+  return <LiveSession value={state}>{children}</LiveSession>
+}
+
+export function useLiveSession() {
+  return useContext(LiveSession)
+}
+
 type Props = { kind: LiveKind; ratings: Ratings | Record<string, number> }
+
+// A review opened while a result is saving must not offer the same answers
+// for manual submission. Keep writes ordered across preview unmounts.
+export const pendingCards: Partial<Record<LiveKind, Promise<void>>> = {}
+
+// Revisiting the result after withdrawal must not submit the same draft again.
+// Editing an answer creates a new draft. Nothing is persisted in browser storage.
+export const withdrawnDrafts = new WeakSet<object>()
 
 // The review can open at the bottom of a sheet. Reveal it once the account
 // check finishes, without moving keyboard focus or scrolling a sheet behind it.
@@ -120,10 +141,11 @@ export function LiveReview({
           {session.google ? (
             <>
               <p id={loginHint}>
-                {user && '這會切換目前登入的帳號。'}
-                {managing
-                  ? '登入可用已提交的評分製圖或撤回。草稿不會自動送出。'
-                  : '登入後回到本頁確認，評分不會自動送出。'}
+                {user
+                  ? '加入統計需使用 Google，這會切換目前登入的帳號。'
+                  : managing
+                    ? '登入後製圖會自動儲存並計入公開統計。可用已提交的評分製圖或撤回。'
+                    : '登入後製圖會自動儲存並計入公開統計。'}
               </p>
               <a
                 href="/auth/google"
@@ -167,6 +189,7 @@ export function draftRatings(ratings: Props['ratings'], previous?: LiveMine['ans
 }
 
 async function votes(kind: LiveKind, userId: string, change?: LiveSubmission | number) {
+  if (change === undefined) await pendingCards[kind]
   const removing = typeof change === 'number'
   const headers = new Headers({ 'X-Lean-User': userId, Accept: 'application/json' })
   if (removing) headers.set('X-Lean-Revision', String(change))
@@ -245,7 +268,7 @@ function VoteList({ kind, answers }: { kind: LiveKind; answers: Record<string, n
 export type SavedRatings = { kind: LiveKind; answers: Record<string, Point> }
 export const SavedEditor = createContext<ComponentType<SavedRatings> | null>(null)
 
-function SavedPoster({
+export function SavedPoster({
   kind,
   answers,
   expanded,
@@ -367,6 +390,8 @@ function MyVotes({
     message(remove ? '撤回中…' : '提交中…')
     try {
       const result = await votes(kind, user.id, remove ? mine.revision : submission)
+      if (remove) withdrawnDrafts.add(ratings)
+      else withdrawnDrafts.delete(ratings)
       setMine(result)
       message(remove ? '已撤回，保留本頁草稿。' : '已提交 ' + count + ' 家，統計已更新。')
       // The same survey can also be open underneath a poster dialog.
@@ -451,7 +476,7 @@ function MyVotes({
         </>
       ) : !previous && managing ? (
         <div className="reader-empty">
-          <strong>{kind === 'scale' ? '還沒有立場評分' : '還沒有媒體評價'}</strong>
+          <strong>{kind === 'scale' ? '尚未提交立場評分' : '尚未提交媒體評價'}</strong>
           {emptyAction}
         </div>
       ) : !previous ? (
