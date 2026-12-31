@@ -96,6 +96,10 @@ export function PublicBoard({ onMedia, onStart, first = '', setFirst }: {
   const requestedName = ALL_MEDIA.find(item=>item.id===first)?.name ?? '這家媒體'
   const loading = (!live.length && !error) || (!data && !publication.failed)
   const others = media.filter(m => m.id !== left?.id)
+  // Keep a selected historical outlet read-only while its report is missing.
+  const historical = second && second !== left?.id && !others.some(item => item.id === second)
+    ? ALL_MEDIA.find(item => item.id === second) : undefined
+  if (historical) others.push(historical)
   const right = choose(others, reports, second)
   function switchPeriod(next: string) {
     // Keep the comparison pair in place if either report is absent in the other period.

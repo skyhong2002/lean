@@ -329,6 +329,21 @@ test('a missing historical outlet leaves the other published chart visible',asyn
   await expect(page.getByRole('region',{name:'第一家分布'})).toContainText('中央社目前沒有可顯示的分布')
   await expect(page.getByRole('region',{name:'第二家分布'})).toContainText('回覆 20 份')
   await expect(page.getByLabel('第二家媒體')).toHaveValue('ftv')
+
+  // Swap sides and check the same missing outlet in the second position.
+  await page.getByLabel('切換觀察期').selectOption(periods[0])
+  await expect(page.getByLabel('第一家媒體')).toHaveValue('cna')
+  await page.getByLabel('第一家媒體').selectOption('ftv')
+  const right=page.getByRole('region',{name:'第二家分布'})
+  await expect(page.getByLabel('第二家媒體')).toHaveValue('cna')
+  await page.getByLabel('切換觀察期').selectOption(periods[1])
+  await expect(page.getByRole('region',{name:'第一家分布'})).toContainText('回覆 20 份')
+  await expect(right).toContainText('回覆數未公開')
+  await expect(page.getByLabel('第二家媒體')).toHaveValue('cna')
+  await expect(right.getByRole('button',{name:/標註/})).toHaveCount(0)
+  await page.getByLabel('切換觀察期').selectOption(periods[0])
+  await expect(right).toContainText('回覆 20 份')
+  await expect(page.getByLabel('第二家媒體')).toHaveValue('cna')
 })
 
 const signedIn={user:{name:'讀者',id:'test',provider:'google',theme:'system',username:null},google:true,media:true}

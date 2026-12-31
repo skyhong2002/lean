@@ -91,3 +91,9 @@ it('does not rank a link dated November 31 even with a real December 1 snapshot'
   const invalid = { ...links[0], observedAt: '2026-11-31T00:00:00+08:00' }
   expect(dailyShareRanking([invalid], [row(0, 0, 10)], options).rows).toEqual([])
 })
+
+it('keeps a normalized slash date out of the next day’s ranking', () => {
+  const invalid = { ...links[0], observedAt: '2026/11/31 00:00:00Z' }
+  expect(dailyShareRanking([invalid, links[1]], [row(0, 0, 12), row(1, 0, 5)], options).rows)
+    .toMatchObject([{ url: links[1].url, rank: 1 }])
+})

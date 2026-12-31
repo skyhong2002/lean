@@ -30,8 +30,10 @@ export function normalizeLink(input: string): string | null {
 // alone normalizes impossible dates, e.g. 2026-02-29 to 2026-03-01.
 function validObservationTime(value: string) {
   if (!/(Z|[+-]\d\d:\d\d)$/.test(value) || !Number.isFinite(Date.parse(value))) return false
-  const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0]
-  return !day || (Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day)
+  const parts = /^\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})[Tt ]/.exec(value)
+  if (!parts) return false
+  const day = parts[1] + '-' + parts[2].padStart(2, '0') + '-' + parts[3].padStart(2, '0')
+  return Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day
 }
 
 // 僅收錄已核准的公開觀測。短網址、轉址和更新稿逐筆核對，不沿用其他觀測的判定。

@@ -62,3 +62,11 @@ it.each(['t', ' '])('keeps previously accepted timestamps with separator %s', se
   expect(indexLinks([{ ...article, observedAt }]).omitted).toBe(0)
   expect(indexLinks([{ ...article, observedAt: observedAt.replace('12-01', '11-31') }]).omitted).toBe(1)
 })
+
+it('does not let permissive date parsing roll ambiguous source days into the next month', () => {
+  const stamps = ['2026-2-29 00:00:00Z', '2026/11/31 00:00:00Z', ' 2026-11-31 00:00:00Z']
+  const result = indexLinks(stamps.map(observedAt => ({ ...article, observedAt })))
+  expect(result).toMatchObject({ groups: [], omitted: stamps.length })
+  const leap = { ...article, observedAt: '2024/2/29 00:00:00+08:00' }
+  expect(indexLinks([leap]).groups[0].observations[0].observedAt).toBe('2024-02-28T16:00:00.000Z')
+})

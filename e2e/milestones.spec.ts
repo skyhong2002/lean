@@ -152,3 +152,40 @@ test('after losing withdrawal confirmation a new submission gets a fresh receipt
   await submit()
   expect(await page.evaluate(()=>localStorage.getItem(localStorage.key(0)!))).not.toEqual(receipt)
 })
+
+test('withdrawal hides the selected published counts before the follow-up read returns',async({page})=>{
+  expect(new URL(test.info().project.use.baseURL!).hostname).toBe('127.0.0.1')
+  const {observationPeriod} = await import('../src/model')
+  const time = new Date(Date.now()-86400_000)
+  const period = observationPeriod(time)
+  const stamp = time.toISOString()
+  const published = {period,version:'media-v1',recruitment:'站內自願參與',start:stamp,end:stamp,updatedAt:stamp}
+  const report = {id:'cna',total:20,sample:null,counts:{blue:10,green:10,red:0,white:0,varies:0,unclear:0,unfamiliar:0,unsure:0,skip:0}}
+  let withdrawn = false
+  let resume!:()=>void
+  const pending = new Promise<void>(resolve=>{resume=resolve})
+  await page.route('**/api/community?*',async route=>{
+    const params = new URL(route.request().url()).searchParams
+    const selected = params.get('view') === period
+    if (withdrawn) await pending
+    await route.fulfill({json:{active:true,paused:false,current:params.get('period')===period?{revision:1,channel:'direct'}:null,
+      windows:withdrawn?[]:[published],reports:!withdrawn && selected?[report]:[]}})
+  })
+  await page.route('**/api/community',route=>{
+    withdrawn = true
+    return route.fulfill({json:{ok:true,revision:2}})
+  })
+  await page.goto('/')
+  await page.evaluate(key=>localStorage.setItem(key,'a'.repeat(64)), 'lean.community.media-v1.'+period)
+  await page.getByRole('button',{name:/^總覽/}).click()
+  await page.getByText('查看已公開的群體分布').click()
+  await page.getByLabel('觀察期　').selectOption(period)
+  const chart = page.locator('.community-bars')
+  await expect(chart).toContainText('中央社 · 20 份回覆')
+  page.once('dialog',d=>d.accept())
+  try {
+    await page.getByRole('button',{name:/撤回回答/}).click()
+    await expect(page.getByText(/已撤回 .* 的回答/)).toBeVisible()
+    await expect(chart).toHaveCount(0)
+  } finally { resume() }
+})
